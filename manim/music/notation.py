@@ -117,6 +117,8 @@ class Tablature(_Staff):
         line = self.lines[note.string - 1]
         center = line.point_from_proportion(self._fraction(column))
         number = Text(str(note.fret), weight=BOLD, color=color)
+        number.music_note = note
+        number.music_column = column
         number.scale_to_fit_height(0.86 * self.spacing)
         number.set_stroke(color=self.background, width=6, background=True)
         return number.move_to(center).rotate(line.get_angle(), about_point=center)
@@ -177,6 +179,7 @@ class TrebleStaff(_Staff):
         color: ParsableManimColor = _INK,
     ) -> VGroup:
         """Make a quarter note with any required accidental and ledger lines."""
+        sounding = midi
         if isinstance(midi, GuitarNote):
             midi = midi.midi + 12
         name = pitch_name(midi, flats=flats)
@@ -193,6 +196,8 @@ class TrebleStaff(_Staff):
         middle = self.position(column)
         center = middle + steps * gap / 2 * UP
         result = VGroup()
+        result.music_note = sounding
+        result.music_column = column
         for level in range(6, abs(steps) + 1, 2):
             ledger = Line(gap * LEFT, gap * RIGHT, color=color, stroke_width=2)
             result.add(

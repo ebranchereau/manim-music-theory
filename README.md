@@ -144,6 +144,62 @@ One beat is a quarter note. Beat zero starts at the current scene time. `MusicSc
 - To use your own recordings, pass `tracks=[AudioTrack("take.wav"), Voiceover("intro.wav", beat=2)]` to `perform`. The start of each file follows the tempo map. Recorded speech and instruments play at their original speed. Voiceover lowers earlier tracks by 9 dB while it plays. Adjust `gain` and `duck` in dB. Leave enough scene time after playback for longer recordings.
 - For optional MIDI input, install with `uv sync --locked --extra midi` and keep `--extra midi` on subsequent `uv run` commands. `MusicTimeline.from_midi("take.mid")` reads type 0 or 1 files, note timing, velocities and tempo changes. Pass a zero-based `channel` to isolate a part. The default skips percussion channel 9. Use `phrase.with_fingering(positions)` to assign a matching guitar position to each note before engraving tab. MIDI pedal, pitch bends, program changes and meter changes are outside this first version.
 
+## Link guitar shapes, notation and harmony
+
+See the [Phase 3 guide](PHASE_THREE.md) for all arguments and the [six-part lesson](example_scenes/phase_three.py) for chord charts, CAGED, voice leading, piano, modes and harmonic geometry.
+
+[LinkedTriads](example_scenes/linked_triads.py) plays three C major voicings on the top three strings. A single timeline drives the sound, circle of fifths, staff, tab and fretboard.
+
+```sh
+uv run --locked python -m manim -qh example_scenes/linked_triads.py LinkedTriads
+```
+
+```python
+from manim import *
+
+
+class FindTheThird(MusicScene):
+    def construct(self):
+        chord = Chord("C")
+        shapes = chord.guitar_voicings(
+            strings=(1, 2, 3), inversions=(0, 1, 2),
+            first_fret=2, last_fret=14, max_stretch=3,
+        )
+        board = Fretboard(first_fret=2, frets=13, length=11,
+                          numbers_below=True, wood_opacity=0).shift(1.7 * DOWN)
+        for shape in shapes:
+            board.add(*(board.marker(note, color=BLUE_B) for note in shape))
+        wheel = CircleOfFifths(radius=1.35).move_to(4.5 * LEFT + 2 * UP)
+        phrase = MusicTimeline.from_notes((*shapes[0], shapes[0][0]), bpm=80)
+        tab = phrase.to_tab(length=7, spacing=0.24).move_to(2 * RIGHT + 2 * UP)
+        outline = board.outline(shapes[0], color=TEAL_B, padding=0.2)
+        link = MusicLink(board, wheel, tab, match="position", ring_width=4)
+
+        self.play(FadeIn(board, wheel), DrawTab(tab))
+        self.play(Create(outline))
+        self.perform(phrase, link=link, tab=tab, instrument="guitar")
+        self.play(link.highlight("E"), run_time=2)
+        self.play(FadeOut(outline), EraseTab(tab))
+        arrow = board.interval(GuitarNote(1, 8), "M3", label="Major third",
+                               show_semitones=True, color=GOLD_B)
+        self.play(FadeIn(arrow))
+        self.wait()
+```
+
+### Choose what follows the sound
+
+- Pass existing fret markers, a board containing markers, a circle, engraved tab or a group of staff notes to `MusicLink`. A staff's `note()` returns a separate glyph, so pass those glyphs or add them to the staff. Use `link.bind(label, "C")` for a custom object. An optional zero-based `column` limits it to one onset.
+- `match="position"` compares the string and fret when both sides have fingerings. `"pitch"` matches sounding MIDI pitches across strings. `"pitch_class"` also matches other octaves. Named notes and circle sectors always match by pitch class, including enharmonic equivalents. A staff note created from a guitar position links at sounding pitch even though it is written an octave higher.
+- `self.perform(phrase, link=link, tab=tab)` adds synchronized highlights and a moving cursor. Add `board=board` for the separate filled playback dot. `follow_columns=True` selects the current tab and score column for repeated pitches. Simultaneous events share a column. Set it to `False` for an unordered pitch map.
+- Choose `color`, `opacity`, `ring_color`, `ring_scale`, `ring_width`, `sector_color`, `sector_opacity`, and the `attack` and `release` in beats. Use `link.follow(phrase)` for a silent animation, `link.highlight(chord)` for a temporary pulse, or `link.selection("C", "E")` for a static, independently editable VGroup.
+
+### Choose the guitar geometry
+
+- `Chord.guitar_voicings()` returns shapes ordered by bass pitch, each with one note per selected string, bass to treble. Supply one distinct string per chord tone. By default it uses the chord's current inversion. Fret limits are inclusive, and `max_stretch` ignores open strings. A search can return no shapes.
+- `board.outline(notes, style="smooth")` wraps the visible positions in a rounded convex outline. Other styles are `"polygon"` and `"rings"`. Set `padding` in string spacings and use regular Manim stroke and fill options.
+- `board.interval(start, end)` accepts another position, an interval like `"m3"`, or a semitone count from 0 to 12. For an interval, the default destination is on the same string. Use `end_string` to change it. Set `label=""` to omit the name, or customize `show_semitones`, `direction`, `buff`, `label_buff`, `font_size`, `arrow_config` and `label_config`.
+- Add annotations to the scene alongside the board. Both zoom styles update their geometry automatically. Set `follow=False` for a snapshot you can transform separately.
+
 ## Reuse the motion in any scene
 
 ```python
@@ -293,7 +349,7 @@ Save this as `find_c.py` and run `uv run --locked python -m manim -ql find_c.py 
 
 Place and scale each diagram before making its markers. The returned markers are independent Manim objects, so you can animate them separately or add them to the diagram to move them together.
 
-The current scope is standard six-string tuning and individual quarter notes on a treble staff. Run the [music tests](tests/module/test_music.py) with `uv run --locked python -m pytest -q -o addopts= tests/module/test_music.py tests/module/test_music_harmony.py tests/module/test_music_playback.py tests/module/test_fret_zoom.py tests/module/test_clef_creature.py tests/module/test_tab_system.py tests/module/test_guitar_techniques.py tests/module/test_lighting_layers.py`.
+The current scope is standard six-string tuning and individual quarter notes on a treble staff. Run the [music tests](tests/module/test_music.py) with `uv run --locked python -m pytest -q -o addopts= tests/module/test_music.py tests/module/test_music_harmony.py tests/module/test_music_playback.py tests/module/test_music_link.py tests/module/test_music_phase_three.py tests/module/test_fret_zoom.py tests/module/test_clef_creature.py tests/module/test_tab_system.py tests/module/test_guitar_techniques.py tests/module/test_lighting_layers.py`.
 
 <details>
 <summary>Original Manim Community README, installation and licenses</summary>

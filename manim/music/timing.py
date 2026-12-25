@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from bisect import bisect_right
 from collections import defaultdict, deque
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Iterator, Sequence
 from copy import copy
 from dataclasses import dataclass, field, replace
 from math import isfinite
@@ -13,6 +13,7 @@ from typing import Any
 
 from manim.animation.animation import Animation, Wait, prepare_animation
 from manim.animation.composition import Succession
+from manim.utils.rate_functions import smoothstep
 
 from .tab import TabSystem
 from .theory import GuitarNote, _midi_class
@@ -131,6 +132,21 @@ class MusicTimeline:
         """Inverse of seconds_at, including positions between notes."""
         i = max(0, bisect_right(self._times, seconds) - 1)
         return self._beats[i] + (seconds - self._times[i]) / self._rates[i]
+
+    def _active_notes(
+        self, beat: float, attack: float = 1 / 15, release: float = 1 / 9
+    ) -> Iterator[tuple[GuitarNote | int, float, float]]:
+        """Yield sounding notes, onsets and animation intensities at this beat."""
+        for event in self.events:
+            if event.start > beat:
+                break
+            if event.note is not None and event.velocity and beat < event.end:
+                level = smoothstep(
+                    min(
+                        1.0, (beat - event.start) / attack, (event.end - beat) / release
+                    )
+                )
+                yield event.note, event.start, level
 
     def cue(
         self, animation: Animation, *, start: float, beats: float = 1

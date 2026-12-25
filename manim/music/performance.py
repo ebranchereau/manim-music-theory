@@ -16,9 +16,12 @@ from manim.scene.scene import Scene
 from manim.utils.rate_functions import linear, smoothstep
 
 from .audio import AudioTrack, Instrument, _audio_path, render_audio
+from .chords import ChordDiagram
 from .guitar import Fretboard
 from .harmony import Chord, Scale
+from .link import MusicLink
 from .palette import BRASS, SLATE, STAGE
+from .progression import ChordProgression, VoiceLeading
 from .tab import TabSystem
 from .theory import GuitarNote
 from .timing import MusicEvent, MusicTimeline, _positive
@@ -106,15 +109,8 @@ class _FollowMusic(Animation):
         if not self.fingers:
             return
         levels = {}
-        for event in self.timeline.events:
-            if event.start > beat:
-                break
-            if event.note is not None and event.velocity and beat < event.end:
-                # A short release leaves a distinct attack on repeated notes.
-                level = smoothstep(
-                    min(1.0, (beat - event.start) * 15, (event.end - beat) * 9)
-                )
-                levels[event.note] = max(levels.get(event.note, 0.0), level)
+        for note, _, level in self.timeline._active_notes(beat):
+            levels[note] = max(levels.get(note, 0.0), level)
         for note, marker in self.fingers.items():
             level = levels.get(note, 0.0)
             if level and (
@@ -162,11 +158,18 @@ class MusicScene(Scene):
 
     def perform(
         self,
-        music: MusicTimeline | Scale | Chord | Iterable[GuitarNote | int | None],
+        music: MusicTimeline
+        | Scale
+        | Chord
+        | ChordDiagram
+        | ChordProgression
+        | VoiceLeading
+        | Iterable[GuitarNote | int | None],
         *animations: Any,
         board: Fretboard | None = None,
         tab: TabSystem | None = None,
         metronome: Metronome | None = None,
+        link: MusicLink | None = None,
         click: bool = False,
         instrument: Instrument | str | None = Instrument.GUITAR,
         tracks: Iterable[AudioTrack] = (),
@@ -174,15 +177,27 @@ class MusicScene(Scene):
     ) -> None:
         """Play a phrase with optional notation, markers, recordings and parallel animations.
 
-        Add the diagrams and visual metronome to the scene first. A boxed scale
+        Add the diagrams and visual metronome to the scene first. Pass link
+        to pulse marked pitches across diagrams, and tab for a moving cursor. A boxed scale
         uses its guitar positions, an unboxed scale plays one ascending pass,
         and a Chord sounds simultaneously. For rhythmic control pass a timeline.
         """
-        if isinstance(music, MusicTimeline):
+        if isinstance(music, (ChordProgression, VoiceLeading)):
+            timeline = music.timeline
+            animations = (
+                *animations,
+                music.follow() if isinstance(music, ChordProgression) else music,
+            )
+        elif isinstance(music, MusicTimeline):
             timeline = music
-        elif isinstance(music, Chord):
+        elif isinstance(music, (Chord, ChordDiagram)):
+            pitches = (
+                music.sounding
+                if isinstance(music, ChordDiagram)
+                else music.midi_notes()
+            )
             timeline = MusicTimeline(
-                tuple(MusicEvent(n, 0) for n in music.midi_notes()), bpm=self.bpm
+                tuple(MusicEvent(n, 0) for n in pitches), bpm=self.bpm
             )
         else:
             if isinstance(music, Scale):
@@ -193,6 +208,8 @@ class MusicScene(Scene):
         factor = self._speed(speed)
         duration = timeline.duration / factor
         actions = list(animations)
+        if link is not None:
+            actions.append(link.follow(timeline))
         if any(m is not None for m in (board, tab, metronome)):
             actions.append(_FollowMusic(timeline, board, tab, metronome))
         if instrument is not None or click:

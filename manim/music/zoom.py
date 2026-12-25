@@ -376,3 +376,61 @@ class StagedZoomFretboard(ZoomFretboard):
         super()._place(item)
         if isinstance(item.mob, FretMarker) and item.fret == 0:
             item.mob.move_to(self.board.position(item.mob.note))
+
+
+class TransformScale(ChangeFretPattern):
+    """Keep shared frets fixed and slide changed degrees on the same string.
+
+    Use TransformScale(board, target) or explicitly provide source and target.
+    Unpaired notes fade in or out, including out-of-window notes.
+    """
+
+    def __init__(
+        self, board, source, target=None, *, max_shift=2, labels=None, **kwargs
+    ):
+        self.source = source if target is not None else None
+        destination = source if target is None else target
+        if (
+            not isinstance(destination, Scale)
+            or type(max_shift) is not int
+            or max_shift < 0
+        ):
+            raise ValueError("Supply a scale and a nonnegative maximum shift")
+        self.max_shift = max_shift
+        self.moves = []
+        super().__init__(
+            board,
+            destination,
+            labels=board.pattern_labels if labels is None else labels,
+            **kwargs,
+        )
+
+    def begin(self):
+        if self.source is not None and self.board.pattern != self.source:
+            raise ValueError("The source scale must match the board's pattern")
+        self.moves = []
+        super().begin()
+        available = list(self.entering)
+        for out in self.leaving:
+            start = out.mob.note
+            choices = [
+                into
+                for into in available
+                if into.mob.note.string == start.string
+                and abs(into.mob.note.fret - start.fret) <= self.max_shift
+            ]
+            if choices:
+                into = min(
+                    choices, key=lambda layer: abs(layer.mob.note.fret - start.fret)
+                )
+                available.remove(into)
+                self.moves.append(
+                    (out.mob, into.mob, out.mob.get_center(), into.mob.get_center())
+                )
+
+    def interpolate_mobject(self, alpha):
+        super().interpolate_mobject(alpha)
+        for old, new, a, b in self.moves:
+            point = (1 - self.progress) * a + self.progress * b
+            old.move_to(point)
+            new.move_to(point)

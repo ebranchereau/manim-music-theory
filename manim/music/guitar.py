@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
@@ -17,11 +18,12 @@ from manim.mobject.types.vectorized_mobject import VGroup
 from manim.typing import Point3D
 from manim.utils.color import ParsableManimColor
 
-from .harmony import Box, Chord, Scale
+from .harmony import Box, Chord, Interval, Scale
 from .palette import BLUE, BOARD, BRASS, MUTED, PAPER, SLATE, STAGE, WIRE
 from .theory import STANDARD_TUNING, GuitarNote, pitch_name
 
 if TYPE_CHECKING:
+    from .annotations import FretInterval, FretOutline
     from .zoom import ChangeFretPattern, ZoomFretboard
 
 
@@ -266,6 +268,20 @@ class Fretboard(VGroup):
         return (
             string.get_start() + self._center_fraction(note.fret) * string.get_vector()
         )
+
+    def outline(self, notes: Iterable[GuitarNote], **kwargs: Any) -> FretOutline:
+        """Create a separate outline that tracks these positions across zooms."""
+        from .annotations import FretOutline
+
+        return FretOutline(self, notes, **kwargs)
+
+    def interval(
+        self, start: GuitarNote, end: GuitarNote | Interval | str | int, **kwargs: Any
+    ) -> FretInterval:
+        """Connect two positions, or specify an ascending interval from start."""
+        from .annotations import FretInterval
+
+        return FretInterval(self, start, end, **kwargs)
 
     def marker(
         self,

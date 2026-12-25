@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import re
+from collections.abc import Iterable
 from dataclasses import dataclass, replace
 from typing import ClassVar
 
@@ -50,6 +52,23 @@ _CHORDS = {
     "dominant9": "1 3 5 b7 9",
 }
 _LETTERS = "CDEFGAB"
+_SYMBOLS = {
+    "major": "",
+    "minor": "m",
+    "diminished": "dim",
+    "augmented": "aug",
+    "sus2": "sus2",
+    "sus4": "sus4",
+    "power": "5",
+    "major7": "maj7",
+    "minor7": "m7",
+    "dominant7": "7",
+    "half_diminished7": "m7b5",
+    "diminished7": "dim7",
+    "major9": "maj9",
+    "minor9": "m9",
+    "dominant9": "9",
+}
 _NATURALS = (0, 2, 4, 5, 7, 9, 11)
 _SIMPLE = ("P1", "m2", "M2", "m3", "M3", "P4", "A4", "P5", "m6", "M6", "m7", "M7", "P8")
 Box = int | tuple[int, ...] | list[int]
@@ -213,6 +232,41 @@ class Scale(_Harmony):
     def transpose(self, amount: int | Interval) -> Scale:
         return replace(self, root=_transpose(self.root, amount))
 
+    @classmethod
+    def from_degrees(cls, root: str, degrees: Iterable[str], *, name="custom") -> Scale:
+        """Create a local formula without modifying the global scale registry."""
+        values = tuple(degrees)
+        if (
+            not values
+            or values[0] != "1"
+            or not all(re.fullmatch(r"(?:b+|#+)?[1-7]", d) for d in values)
+        ):
+            raise ValueError("Start with 1 and use degrees 1 through 7 with b or #")
+        offsets = list(map(_distance, values))
+        if sorted(set(offsets)) != offsets or offsets[-1] >= 12:
+            raise ValueError("Use ascending, distinct pitches within one octave")
+        return _CustomScale(root, name, formula=" ".join(values))
+
+    def three_per_string(
+        self, start: GuitarNote, *, strings: int = 6
+    ) -> tuple[GuitarNote, ...]:
+        """Ascend from a scale tone, moving to the next string after each triple."""
+        if (
+            type(strings) is not int
+            or not 1 <= strings <= start.string
+            or start.midi % 12 not in self.pitch_classes
+        ):
+            raise ValueError("Start on a scale tone and use available higher strings")
+        notes = []
+        pitch = start.midi
+        for i in range(3 * strings):
+            while pitch % 12 not in self.pitch_classes:
+                pitch += 1
+            string = start.string - i // 3
+            notes.append(GuitarNote(string, pitch - STANDARD_TUNING[string - 1]))
+            pitch += 1
+        return tuple(notes)
+
     def box_notes(
         self, box: Box | None = None, *, octave_shift: int = 0
     ) -> tuple[GuitarNote, ...]:
@@ -255,6 +309,15 @@ class Scale(_Harmony):
 
 
 @dataclass(frozen=True)
+class _CustomScale(Scale):
+    formula: str = "1"
+
+    @property
+    def formulas(self):
+        return {self.kind: self.formula}
+
+
+@dataclass(frozen=True)
 class Chord(_Harmony):
     """A chord in root position or a zero-based inversion."""
 
@@ -262,6 +325,24 @@ class Chord(_Harmony):
     kind: str = "major"
     inversion: int = 0
     formulas = _CHORDS
+
+    @classmethod
+    def parse(cls, symbol: str | Chord) -> Chord:
+        """Read a compact chord symbol such as Bb, F#m7 or G7."""
+        if isinstance(symbol, cls):
+            return symbol
+        match = re.fullmatch(r"([a-gA-G][#♯b♭]?)(.*)", symbol)
+        if match:
+            root, suffix = match.groups()
+            for kind, token in _SYMBOLS.items():
+                if token == suffix.replace("♭", "b"):
+                    return cls(root, kind)
+        raise ValueError(f"Unknown chord symbol {symbol!r}")
+
+    @property
+    def symbol(self) -> str:
+        bass = f"/{self.notes[0]}" if self.inversion else ""
+        return self.root + _SYMBOLS[self.kind] + bass
 
     def __post_init__(self) -> None:
         super().__post_init__()
@@ -275,6 +356,58 @@ class Chord(_Harmony):
 
     def invert(self, inversion: int = 1) -> Chord:
         return replace(self, inversion=inversion)
+
+    def guitar_voicings(
+        self,
+        strings: Iterable[int] = (1, 2, 3),
+        *,
+        first_fret: int = 0,
+        last_fret: int = 24,
+        inversions: Iterable[int] | None = None,
+        max_stretch: int | None = None,
+    ) -> tuple[tuple[GuitarNote, ...], ...]:
+        """Find the chord's ascending voicings, one tone per selected string.
+
+        Each shape runs from bass to treble. By default respect the chord's
+        current inversion. Stretch counts only fingers on fretted notes.
+        """
+        strings = tuple(strings)
+        if (
+            len(strings) != len(self.notes)
+            or any(type(s) is not int or not 1 <= s <= 6 for s in strings)
+            or len(set(strings)) != len(strings)
+        ):
+            raise ValueError("Choose one distinct guitar string per chord tone")
+        if max_stretch is not None and (
+            type(max_stretch) is not int or max_stretch < 0
+        ):
+            raise ValueError("Maximum stretch must be a nonnegative integer")
+        strings = sorted(strings, reverse=True)
+        candidates = self.guitar_notes(first_fret, last_fret)
+        choices = (self.inversion,) if inversions is None else tuple(inversions)
+        results = []
+        for inversion in dict.fromkeys(choices):
+            tones = self.invert(inversion).midi_notes(3)
+            for bass in candidates:
+                if bass.string != strings[0] or (bass.midi - tones[0]) % 12:
+                    continue
+                frets = [
+                    bass.midi + pitch - tones[0] - STANDARD_TUNING[s - 1]
+                    for s, pitch in zip(strings, tones, strict=True)
+                ]
+                if min(frets) < first_fret or max(frets) > last_fret:
+                    continue
+                fingers = [f for f in frets if f]
+                if (
+                    max_stretch is not None
+                    and fingers
+                    and max(fingers) - min(fingers) > max_stretch
+                ):
+                    continue
+                results.append(
+                    tuple(GuitarNote(s, f) for s, f in zip(strings, frets, strict=True))
+                )
+        return tuple(sorted(results, key=lambda shape: shape[0].midi))
 
 
 @dataclass(frozen=True)
