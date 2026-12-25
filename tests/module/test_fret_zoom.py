@@ -24,6 +24,26 @@ def play(anim):
     anim.finish()
 
 
+@pytest.mark.parametrize("zoom_type", [ZoomFretboard, StagedZoomFretboard])
+def test_frets_end_at_outer_strings_during_zoom(zoom_type):
+    board = Fretboard(first_fret=4, frets=6, spacing=0.56).scale(0.8).shift(UP)
+    high_e, low_e = board.strings[0], board.strings[-1]
+
+    def check_endpoints():
+        for wire in board.wires:
+            assert wire.get_start()[1] == pytest.approx(low_e.get_y())
+            assert wire.get_end()[1] == pytest.approx(high_e.get_y())
+
+    check_endpoints()
+    zoom = zoom_type(board, 1, 18)
+    zoom.begin()
+    for t in (0.25, 0.6, 0.85):
+        zoom.interpolate(t)
+        check_endpoints()
+    zoom.finish()
+    check_endpoints()
+
+
 @pytest.mark.parametrize("uniform", [True, False])
 def test_zoom_preserves_frame_and_reprojects_every_layer(uniform):
     board = (

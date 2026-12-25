@@ -8,11 +8,12 @@ from pathlib import Path
 
 import numpy as np
 from scipy.io import wavfile
-from scipy.signal import butter, sosfilt
 
-from example_scenes.blues_study import RATE, Event, pluck, tempo_mark
+from example_scenes.blues_study import tempo_mark
 from manim import *
 from manim.music import palette as p
+from manim.music.audio import _pluck, _room
+from manim.scene.audio_mixer import SAMPLE_RATE as RATE
 
 # The first box in standard tuning, from low E to high E.
 BOX = Scale("A", "minor_pentatonic", box=1).box_notes()
@@ -135,14 +136,10 @@ class AMinorPentatonic(Scene):
         audio = np.zeros(round(self.time * RATE))
         for onset, note, duration, level in self.attacks:
             start = round(onset * RATE)
-            tone = pluck(Event(note.string, note.fret, 1), duration, rng)
+            tone = _pluck(note.midi, np.arange(round(duration * RATE)) / RATE, rng)
             segment = audio[start : start + len(tone)]
             segment += level * tone[: len(segment)]
-        audio = sosfilt(butter(3, 4100, fs=RATE, output="sos"), audio)
-        dry = audio.copy()
-        for delay, gain in [(0.037, 0.11), (0.079, 0.08), (0.147, 0.06), (0.245, 0.04)]:
-            n = round(delay * RATE)
-            audio[n:] += gain * dry[:-n]
+        audio = _room(audio, 4100)
         path = Path(config.media_dir).resolve() / f"{type(self).__name__}.wav"
         path.parent.mkdir(parents=True, exist_ok=True)
         wavfile.write(path, RATE, np.int16(audio * (26500 / np.max(np.abs(audio)))))

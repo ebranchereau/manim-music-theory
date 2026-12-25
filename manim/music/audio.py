@@ -1,0 +1,172 @@
+"""Render beat-timed notes into a single sound for Manim's scene mixer."""
+
+from __future__ import annotations
+
+import hashlib
+from dataclasses import dataclass
+from enum import StrEnum
+from math import ceil, isfinite
+from pathlib import Path
+from tempfile import NamedTemporaryFile
+
+import numpy as np
+from scipy.io import wavfile
+from scipy.signal import butter, sosfilt
+
+from manim._config import config
+from manim.constants import TAU
+from manim.scene.audio_mixer import SAMPLE_RATE
+
+from .timing import MusicTimeline, _positive
+
+
+@dataclass(frozen=True)
+class AudioTrack:
+    """An existing recording. Start at a beat and apply gains in decibels."""
+
+    path: str | Path
+    beat: float = 0
+    gain: float = 0
+    duck: float | None = None
+
+    def __post_init__(self) -> None:
+        if (
+            not isfinite(self.beat)
+            or not isfinite(self.gain)
+            or (self.duck is not None and not isfinite(self.duck))
+        ):
+            raise ValueError("Recording offsets and gains must be finite")
+
+
+@dataclass(frozen=True)
+class Voiceover(AudioTrack):
+    """Lower earlier tracks under the recorded narration by default."""
+
+    duck: float | None = -9
+
+
+def _pluck(midi, t, rng, offset=0.0, accent=0.0):
+    """The lesson guitar. Offset in semitones can vary continuously during a note."""
+    frequency = 440 * 2 ** ((midi + offset - 69) / 12)
+    phase = TAU * np.cumsum(np.broadcast_to(frequency, t.shape)) / SAMPLE_RATE
+    wave = np.zeros_like(t)
+    highest = np.max(frequency)
+    for partial in range(1, 21):
+        # Pluck position, pickup response, and quicker decay of upper partials.
+        if partial * highest >= SAMPLE_RATE / 2:
+            break
+        weight = np.sin(0.61 * partial) * np.sin(0.92 * partial) / partial**1.25
+        wave += (
+            weight
+            * np.sin(partial * phase + 0.06 * partial)
+            * (np.exp(-(0.83 + partial * 0.27) * t) + accent)
+        )
+    wave += 0.05 * rng.normal(size=len(t)) * np.exp(-95 * t)
+    attack = 1 - np.exp(-850 * t)
+    release = np.minimum(1, (t[-1] - t) / 0.045)
+    return np.tanh(2.2 * wave) * attack * release
+
+
+def _room(audio: np.ndarray, cutoff: float) -> np.ndarray:
+    """The small-room reflection pattern shared by the guitar lessons."""
+    audio = sosfilt(butter(3, cutoff, fs=SAMPLE_RATE, output="sos"), audio)
+    dry = audio.copy()
+    for delay, gain in [(0.037, 0.11), (0.079, 0.08), (0.147, 0.06), (0.245, 0.04)]:
+        n = round(delay * SAMPLE_RATE)
+        audio[n:] += gain * dry[:-n]
+    return audio
+
+
+class Instrument(StrEnum):
+    """Built-in procedural voices. All play sounding MIDI pitch."""
+
+    GUITAR = "guitar"
+    PIANO = "piano"
+    BASS = "bass"
+    SYNTH = "synth"
+
+    def _tone(self, midi: int, samples: int, rng: np.random.Generator) -> np.ndarray:
+        t = np.arange(samples) / SAMPLE_RATE
+        if self is Instrument.GUITAR:
+            return _pluck(midi, t, rng)
+        frequency = 440 * 2 ** ((midi - 69) / 12)
+        phase = TAU * frequency * t
+        if self is Instrument.PIANO:
+            weights = (1, 0.52, 0.33, 0.15, 0.13, 0.06, 0.04)
+            decay, attack, stretch = 1.38, 620, 0.00016
+        elif self is Instrument.BASS:
+            weights = (1, 0.36, 0.19, 0.09)
+            decay, attack, stretch = 2.0, 410, 0.0
+        else:
+            weights = (1, 0.12, 0.17, 0.04, 0.05)
+            decay, attack, stretch = 0.32, 140, 0.0
+        tone = np.zeros_like(t)
+        for k, weight in enumerate(weights, 1):
+            partial = k * (1 + stretch * (k * k - 1))
+            if partial * frequency >= SAMPLE_RATE / 2:
+                break
+            tone += (
+                weight
+                * np.sin(partial * phase)
+                * np.exp(-decay * (1 + 0.32 * (k - 1)) * t)
+            )
+        return (
+            0.7 * tone * (1 - np.exp(-attack * t)) * np.minimum(1, (t[-1] - t) / 0.055)
+        )
+
+
+def render_audio(
+    timeline: MusicTimeline,
+    *,
+    instrument: Instrument | str | None = Instrument.GUITAR,
+    click: bool = False,
+    speed: float = 1,
+) -> np.ndarray:
+    """Mix a phrase into mono 48 kHz int16 PCM. Round absolute sample boundaries once."""
+    _positive(speed, "Speed")
+    voice = Instrument(instrument) if instrument is not None else None
+
+    def sample(beat: float) -> int:
+        return round(timeline.seconds_at(beat) * SAMPLE_RATE / speed)
+
+    audio = np.zeros(sample(timeline.beats))
+    if not len(audio):
+        raise ValueError("Performance is shorter than one audio sample")
+    rng = np.random.default_rng(42)
+    if voice is not None:
+        for event in timeline.events:
+            if event.midi is None or not event.velocity:
+                continue
+            segment = audio[sample(event.start) : sample(event.end)]
+            if len(segment):
+                segment += event.velocity * voice._tone(event.midi, len(segment), rng)
+        if voice is Instrument.GUITAR:
+            audio = _room(audio, 4800)
+    if click:
+        for beat in range(ceil(timeline.beats)):
+            start = sample(beat)
+            segment = audio[start : start + round(0.07 * SAMPLE_RATE)]
+            t = np.arange(len(segment)) / SAMPLE_RATE
+            frequency = 1250 if beat % timeline.beats_per_bar == 0 else 880
+            segment += (
+                0.4
+                * np.sin(TAU * frequency * t)
+                * np.exp(-75 * t)
+                * np.minimum(1, (0.07 - t) / 0.01)
+            )
+    # Limit summed chords without boosting quiet notes or silent rests.
+    return np.int16(audio * (26500 / max(1.0, np.max(np.abs(audio)))))
+
+
+def _audio_path(samples: np.ndarray) -> Path:
+    # Manim decodes at movie assembly. A later performance must never replace
+    # a previous soundtrack, even when both scenes use the same media folder.
+    folder = Path(config.media_dir).resolve() / "music"
+    folder.mkdir(parents=True, exist_ok=True)
+    name = hashlib.sha256(samples.tobytes()).hexdigest()
+    path = folder / f"{name}.wav"
+    if not path.exists():
+        with NamedTemporaryFile(dir=folder, delete=False) as tmp:
+            wavfile.write(tmp, SAMPLE_RATE, samples)
+        Path(tmp.name).replace(path)
+    return path

@@ -15,10 +15,11 @@ from pathlib import Path
 
 import numpy as np
 from scipy.io import wavfile
-from scipy.signal import butter, sosfilt
 
 from manim import *
 from manim.music import palette
+from manim.music.audio import _pluck, _room
+from manim.scene.audio_mixer import SAMPLE_RATE as RATE
 
 
 @dataclass(frozen=True)
@@ -71,7 +72,6 @@ ANSWER = (
 )
 PAGES = (("Call", CALL), ("Answer", ANSWER))
 TEMPOS = (75, 50)
-RATE = 48000
 
 
 def pluck(event, eighth, rng):
@@ -95,21 +95,7 @@ def pluck(event, eighth, rng):
         envelope = np.minimum(1, 6 * np.minimum(phase_time, 1 - phase_time))
         offset = 0.21 * np.sin(TAU * event.cycles * phase_time) * envelope
 
-    frequency = 440 * 2 ** ((event.note.midi + offset - 69) / 12)
-    phase = TAU * np.cumsum(frequency) / RATE
-    wave = np.zeros_like(t)
-    for partial in range(1, 21):
-        # Pluck position, pickup response, and quicker decay of upper partials.
-        weight = np.sin(0.61 * partial) * np.sin(0.92 * partial) / partial**1.25
-        wave += (
-            weight
-            * np.sin(partial * phase + 0.06 * partial)
-            * (np.exp(-(0.83 + partial * 0.27) * t) + accent)
-        )
-    wave += 0.05 * rng.normal(size=len(t)) * np.exp(-95 * t)
-    attack = 1 - np.exp(-850 * t)
-    release = np.minimum(1, (t[-1] - t) / 0.045)
-    return np.tanh(2.2 * wave) * attack * release
+    return _pluck(event.note.midi, t, rng, offset, accent)
 
 
 def soundtrack():
@@ -125,11 +111,7 @@ def soundtrack():
         for _, events in PAGES:
             parts.extend(pluck(event, eighth, rng) for event in events)
     audio = np.concatenate([*parts, np.zeros(RATE)])
-    audio = sosfilt(butter(3, 4800, fs=RATE, output="sos"), audio)
-    dry = audio.copy()
-    for delay, gain in [(0.037, 0.11), (0.079, 0.08), (0.147, 0.06), (0.245, 0.04)]:
-        n = round(delay * RATE)
-        audio[n:] += gain * dry[:-n]
+    audio = _room(audio, 4800)
     return np.int16(audio * (26500 / np.max(np.abs(audio))))
 
 

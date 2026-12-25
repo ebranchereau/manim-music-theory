@@ -108,6 +108,42 @@ wheel.sectors_for(scale).set_fill(BLUE_D)
 
 `Scale.formulas` and `Chord.formulas` list the available names and degree formulas. Minor keys use natural minor for diatonic chords. Melodic minor uses the ascending form. `midi_notes(octave=4)` starts with the root in the specified octave before applying any inversion. `TabSystem.from_notes` defaults to quarter notes and accepts explicit `durations` in eighths that fill complete 4/4 bars.
 
+## Play a lesson in beats
+
+[PentatonicPractice](example_scenes/beat_sync.py) plays a scale up at 60 bpm and back down at 90 bpm. The soundtrack, tempo caption, staged zoom, metronome, tab cursor and finger positions follow the same timeline.
+
+```sh
+uv run --locked python -m manim -qh example_scenes/beat_sync.py PentatonicPractice
+```
+
+```python
+from manim import *
+
+
+class Practice(MusicScene):
+    def construct(self):
+        notes = Scale("A", "minor_pentatonic", box=1).box_notes()[:6]
+        phrase = MusicTimeline.from_notes(
+            notes + notes[::-1],
+            beats=[0.5, 0.5, 0.5, 0.5, 1, 1] * 2,
+            bpm=60,
+            tempo_changes=((4, 90),),
+        )
+        board = Fretboard(first_fret=4, frets=6, length=12).shift(1.6 * DOWN)
+        tab = phrase.to_tab().shift(1.5 * UP)
+        clock = Metronome().to_edge(UP)
+        self.play(DrawTab(tab), FadeIn(board, clock))
+        self.perform(phrase, board=board, tab=tab, metronome=clock, click=True)
+```
+
+One beat is a quarter note. Beat zero starts at the current scene time. `MusicScene.bpm` defaults to 90 for `play_beats`, `wait_beats`, raw notes, scales and chords. An explicit timeline supplies its own tempo map. `speed=0.5` on `perform` overrides `animation_speed` and doubles the duration of both generated audio and visuals without changing pitch.
+
+- Use `MusicEvent(note, start, beats, velocity)` for overlapping notes. Supply a `GuitarNote`, a sounding MIDI pitch or `None` for a rest. Velocity runs from 0 to 1. `phrase.to_tab()` handles contiguous fretted or open positions in full 4/4 bars, including simultaneous notes of equal length on different strings. Use eighth, quarter or half notes for this layout.
+- Pass `phrase.cue(host.blink(), start=2, beats=0.5)` as a positional animation after `phrase` in `self.perform`. Use `phrase.seconds_at(beat)` and `phrase.beat_at(seconds)` to convert between time and beats.
+- Choose `instrument="guitar"`, `"piano"`, `"bass"`, `"synth"` or `None` for no synthesized notes. The audible click and visual metronome are independent. `render_audio(phrase)` returns mono 48 kHz int16 samples.
+- To use your own recordings, pass `tracks=[AudioTrack("take.wav"), Voiceover("intro.wav", beat=2)]` to `perform`. The start of each file follows the tempo map. Recorded speech and instruments play at their original speed. Voiceover lowers earlier tracks by 9 dB while it plays. Adjust `gain` and `duck` in dB. Leave enough scene time after playback for longer recordings.
+- For optional MIDI input, install with `uv sync --locked --extra midi` and keep `--extra midi` on subsequent `uv run` commands. `MusicTimeline.from_midi("take.mid")` reads type 0 or 1 files, note timing, velocities and tempo changes. Pass a zero-based `channel` to isolate a part. The default skips percussion channel 9. Use `phrase.with_fingering(positions)` to assign a matching guitar position to each note before engraving tab. MIDI pedal, pitch bends, program changes and meter changes are outside this first version.
+
 ## Reuse the motion in any scene
 
 ```python
@@ -257,7 +293,7 @@ Save this as `find_c.py` and run `uv run --locked python -m manim -ql find_c.py 
 
 Place and scale each diagram before making its markers. The returned markers are independent Manim objects, so you can animate them separately or add them to the diagram to move them together.
 
-The current scope is standard six-string tuning and individual quarter notes on a treble staff. Run the [music tests](tests/module/test_music.py) with `uv run --locked python -m pytest -q -o addopts= tests/module/test_music.py tests/module/test_music_harmony.py tests/module/test_fret_zoom.py tests/module/test_clef_creature.py tests/module/test_tab_system.py tests/module/test_guitar_techniques.py tests/module/test_lighting_layers.py`.
+The current scope is standard six-string tuning and individual quarter notes on a treble staff. Run the [music tests](tests/module/test_music.py) with `uv run --locked python -m pytest -q -o addopts= tests/module/test_music.py tests/module/test_music_harmony.py tests/module/test_music_playback.py tests/module/test_fret_zoom.py tests/module/test_clef_creature.py tests/module/test_tab_system.py tests/module/test_guitar_techniques.py tests/module/test_lighting_layers.py`.
 
 <details>
 <summary>Original Manim Community README, installation and licenses</summary>

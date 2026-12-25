@@ -92,10 +92,12 @@ class Fretboard(VGroup):
         self.pattern_labels = "notes"
         self.markers = VGroup()
         number_direction = DOWN if numbers_below else UP
-        half = 2.85 * spacing
+        # The wood has a margin, but each fret ends at the outer strings.
+        half_span = (len(STANDARD_TUNING) - 1) * spacing / 2
+        wood_half_height = half_span + 0.35 * spacing
         wood = Rectangle(
             width=length,
-            height=2 * half,
+            height=2 * wood_half_height,
             fill_color=wood_color,
             fill_opacity=wood_opacity,
             stroke_width=0,
@@ -106,7 +108,7 @@ class Fretboard(VGroup):
         self.numbers = VGroup()
         for fret in range(first_fret - 1, self.last_fret + 1):
             end = self._fraction(fret) * length
-            wire = Line(half * DOWN, half * UP, color=WIRE, stroke_width=3)
+            wire = Line(half_span * DOWN, half_span * UP, color=WIRE, stroke_width=3)
             if fret == 0:
                 wire.set_stroke(color=string_color, width=8)
             wires.add(wire.shift(end * RIGHT))
@@ -116,7 +118,9 @@ class Fretboard(VGroup):
             number = Text(str(fret), color=label_color)
             number.scale_to_fit_height(spacing * 0.45)
             self.numbers.add(
-                number.move_to(center + (half + 0.56 * spacing) * number_direction)
+                number.move_to(
+                    center + (wood_half_height + 0.56 * spacing) * number_direction
+                )
             )
             for offset in _inlay_offsets(fret):
                 inlays.add(
@@ -130,7 +134,7 @@ class Fretboard(VGroup):
         self.strings = VGroup()
         self.labels = VGroup()
         for index, midi in enumerate(STANDARD_TUNING):
-            start = (2.5 - index) * spacing * UP
+            start = (half_span - index * spacing) * UP
             self.strings.add(
                 Line(
                     start,
