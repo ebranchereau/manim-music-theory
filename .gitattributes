@@ -6,6 +6,8 @@
 *.gif binary
 *.npz binary
 *.png binary
+*.otf binary
+*.ttf binary
 *.wav binary
 
 manim/grpc/gen/** linguist-generated=true

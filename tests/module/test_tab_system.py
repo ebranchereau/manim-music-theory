@@ -83,3 +83,41 @@ def test_rhythm_visibility_keeps_geometry_and_timing():
         np.testing.assert_allclose(full.get_all_points(), simple.get_all_points())
         for t in (0, 0.5, 3, 6.25, 8):
             np.testing.assert_allclose(full.playhead(t), simple.playhead(t))
+
+
+def test_cursor_covers_transformed_tab_and_sits_above_digits_and_masks():
+    tab = TabSystem([2, 2, 2, 2])
+    tab.add_fret(GuitarNote(6, 12), 1)
+    tab.masks.set_z_index(3)
+    tab.numbers.set_z_index(4)
+    tab.scale(0.7).rotate(0.45).shift(UP)
+    cursor = tab.get_cursor(2)
+    assert cursor.z_index > max(mob.z_index for mob in tab.get_family())
+    np.testing.assert_allclose(cursor.get_center(), tab.position(1), atol=1e-8)
+    span = tab.lines[0].get_start() - tab.lines[-1].get_start()
+    np.testing.assert_allclose(cursor.get_start() - cursor.get_end(), 1.2 * span)
+
+
+@pytest.mark.parametrize("with_notes", [False, True])
+def test_draw_follow_and_erase_tab(with_notes, dry_run):
+    from manim import DrawTab, EraseTab, MoveTabCursor, Scene
+
+    scene = Scene()
+    tab = TabSystem([1, 1, 2, 4], show_rhythm=with_notes)
+    if with_notes:
+        tab.add_fret(GuitarNote(6, 5), 0)
+        tab.add_fret(GuitarNote(2, 12), 2)
+    scene.play(DrawTab(tab), speed=0.8)
+    visible = scene.get_mobject_family_members()
+    assert all(m in visible for m in [*tab.lines, *tab.numbers, *tab.masks])
+    cursor = tab.get_cursor()
+    move = MoveTabCursor(cursor, tab, 0, 8)
+    move.begin()
+    move.interpolate(0.25)
+    np.testing.assert_allclose(cursor.get_center(), tab.playhead(2), atol=1e-8)
+    move.finish()
+    np.testing.assert_allclose(cursor.get_center(), tab.playhead(8), atol=1e-8)
+    scene.play(EraseTab(tab))
+    assert not set(tab.family_members_with_points()).intersection(
+        scene.get_mobject_family_members()
+    )

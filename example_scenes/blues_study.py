@@ -137,12 +137,12 @@ def text(words, size=28, color=WHITE):
     return Text(words, font="Serif", font_size=size, color=color)
 
 
-def tempo_mark(tempo):
+def tempo_mark(tempo, *, font="Serif"):
     head = Ellipse(
         width=0.16, height=0.113, fill_opacity=1, color=WHITE, stroke_width=0
     ).rotate(0.38)
     stem = Line([0.068, 0.02, 0], [0.068, 0.34, 0], color=WHITE, stroke_width=2)
-    marking = Text(f"= {tempo}", font="Serif", weight=BOLD, font_size=25, color=WHITE)
+    marking = Text(f"= {tempo}", font=font, weight=BOLD, font_size=25, color=WHITE)
     marking.next_to(head, RIGHT, buff=0.09).shift(UP * 0.058)
     return VGroup(head, stem, marking)
 
@@ -344,20 +344,11 @@ class BluesStudy(Scene):
         self.remove(cue, dots)
 
     def perform(self, board, scale, events, notes, sheet, eighth):
-        cursor = Line(0.93 * UP, 0.93 * DOWN, stroke_width=3.6, color=palette.BLUE)
-        cursor.move_to(sheet.playhead(0) + LEFT * 0.21).set_z_index(2)
-        # Keep the moving line behind the knockout around every fret number.
-        sheet.masks.set_z_index(3)
-        sheet.numbers.set_z_index(4)
+        cursor = sheet.get_cursor()
         self.add(cursor)
         elapsed = 0
         active = palette.BRASS
         for event, (start, end) in zip(events, notes, strict=True):
-            string = board.strings[event.string - 1]
-            tuning = board.labels[event.string - 1]
-            width = string.stroke_width
-            string.set_stroke(palette.BLUE, width=5).set_z_index(1)
-            tuning.set_color(palette.BLUE)
             marker = board.marker(
                 event.note, color=palette.BRASS, text_color=BLACK
             ).set_z_index(3)
@@ -409,13 +400,10 @@ class BluesStudy(Scene):
                         else palette.MUTED
                     )
 
-            def advance(point, alpha, onset=elapsed, length=event.length):
-                point.move_to(sheet.playhead(onset + alpha * length) + 0.21 * LEFT)
-
             self.play(
                 *actions,
-                UpdateFromAlphaFunc(
-                    cursor, advance, rate_func=linear, run_time=duration
+                MoveTabCursor(
+                    cursor, sheet, elapsed, elapsed + event.length, run_time=duration
                 ),
                 UpdateFromAlphaFunc(
                     scale, highlight, rate_func=linear, run_time=duration
@@ -428,8 +416,6 @@ class BluesStudy(Scene):
             start.set_fill(sheet.ink)
             if end is not None:
                 end.set_fill(sheet.ink)
-            tuning.set_color(WHITE)
-            string.set_stroke(WHITE, width=width).set_z_index(0)
         self.remove(cursor)
         scale.set_fill(palette.MUTED)
 

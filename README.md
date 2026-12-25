@@ -17,6 +17,63 @@ uv run --locked python -m manim -qm example_scenes/music_theory.py FifthsOnGuita
 
 Find the MP4 in `media/videos/music_theory/720p30/`. Use `-ql` for a quick draft or `-qh` for 1080p at 60 fps. Edit [the example scene](example_scenes/music_theory.py) to change the fingerings, colors and timing.
 
+## A minor pentatonic
+
+![Bebas Neue on the left and CMU Serif on the right, showing the five notes on a chromatic circle](example_scenes/assets/pentatonic-fonts.png)
+
+The [A minor lesson](example_scenes/a_minor.py) turns seven notes into five, moves them onto frets 4–9 and follows the tab with synthesized guitar audio. Render either version from the repository root.
+
+```sh
+uv run --locked python -m manim -qh example_scenes/a_minor.py AMinorPentatonic
+uv run --locked python -m manim -qh example_scenes/a_minor.py CMUPentatonic
+```
+
+The first version uses [Bebas Neue](https://github.com/google/fonts/tree/main/ofl/bebasneue). The second uses [CMU Serif](https://ctan.org/pkg/cm-unicode), the text family in [3Blue1Brown’s video configuration](https://github.com/3b1b/videos/blob/master/custom_config.yml). Both are bundled with their [font licenses](example_scenes/assets/fonts) and loaded for the render.
+
+## Reuse the motion in any scene
+
+```python
+from manim import *
+
+
+class Shapes(Scene):
+    animation_speed = 0.8
+
+    def construct(self):
+        title = Text("One circle").to_edge(UP)
+        next_title = Text("One square").move_to(title)
+        circle = Circle().shift(LEFT * 2)
+        square = Square().shift(RIGHT * 2)
+        self.play(SweepIn(circle), Write(title))
+        self.play(
+            ChangeCaption(title, next_title),
+            TransferAlongArcs((circle, square, PI / 3)),
+        )
+        self.play(SweepOut(square), Unwrite(next_title), speed=1.0)
+```
+
+The default speed is `1.0`. Set `animation_speed` on any scene, or override it for one call with `self.play(..., speed=0.5)`. A two-second animation takes four seconds at half speed. Groups keep their internal timing proportions. Standalone `self.wait()` calls retain their duration. Existing audio files play at their original speed.
+
+Both pentatonic scenes use `animation_speed = 0.8` for a 40 BPM demonstration. Set it to `1.0` for 50 BPM. The lesson generates the plucks from the actual animation times and updates the tempo marking automatically.
+
+- `SweepIn` and `SweepOut` combine a curved path, scaling and opacity. Set `shift`, `scale` or `path_arc` to change the movement.
+- `ChangeCaption(old, new)` lifts the old text away and writes the new text in its chosen position.
+- `TraceLines(lines)` draws paths in sequence. Use `erase=True` to retract them in reverse.
+- `TransferAlongArcs` takes one or more `(source, target, angle)` tuples and replaces each source with its target. Angles are in radians.
+
+For guitar scenes, `Fretboard(first_fret=4, frets=6)` shows frets 4–9 and keeps the original fret numbers. Animate a tab inside `construct()` with the following calls. The cursor stays above the digits and takes time in eighth notes.
+
+```python
+tab = TabSystem([2, 2, 2, 2])
+for column, fret in enumerate((5, 8, 8, 5)):
+    tab.add_fret(GuitarNote(6, fret), column)
+self.play(DrawTab(tab))
+cursor = tab.get_cursor()
+self.play(GrowFromCenter(cursor))
+self.play(MoveTabCursor(cursor, tab, 0, 8), run_time=4)
+self.play(Uncreate(cursor), EraseTab(tab))
+```
+
 ## Choose the lighting
 
 Add `--lighting` to any scene for a soft blue center and a vignette. Use `--no-lighting` to switch it off, including on scenes that enable it by default. The light stays in place when the camera moves. Fixed captions stay above it, and transparent renders skip the layer to preserve alpha.

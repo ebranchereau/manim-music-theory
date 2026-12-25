@@ -79,8 +79,6 @@ class GuitarOverlay(Scene):
         for inlay in board.inlays:
             if np.isclose(inlay.get_y(), board.wood.get_y()):
                 inlay.shift(board.string_step())
-        board.strings[3].set_stroke(self.accent, width=5).set_z_index(1)
-        board.labels[3].set_color(self.accent)
         marker = board.marker(
             GuitarNote(4, 5), color=palette.BRASS, text_color=BLACK
         ).set_z_index(3)

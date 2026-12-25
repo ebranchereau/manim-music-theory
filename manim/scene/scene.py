@@ -188,6 +188,9 @@ class Scene:
     #: Transparent frames skip this layer. Independent of 3D material lights.
     lighting: bool = False
 
+    #: Default multiplier for animation playback. A plain wait keeps its duration.
+    animation_speed: float = 1.0
+
     def __init__(
         self,
         renderer: str | RendererType | RendererFactory | None = None,
@@ -875,9 +878,24 @@ class Scene:
                         f"Unexpected argument {arg} passed to Scene.play().",
                     ) from e
 
-        for animation in animations:
+        # Scale the outer animation once. Composition classes already map
+        # their children's relative timings onto the outer run time.
+        speed = kwargs.pop("speed", None)
+        if speed is None:
+            standalone_wait = len(animations) == 1 and isinstance(animations[0], Wait)
+            speed = 1.0 if standalone_wait else self.animation_speed
+        if not np.isfinite(speed) or speed <= 0:
+            raise ValueError("Animation speed must be positive and finite")
+
+        for index, animation in enumerate(animations):
+            if speed != 1:
+                # A subsequent play of the same animation must keep its original
+                # duration, and the animation must still target the live mobject.
+                animation = animations[index] = copy.copy(animation)
             for k, v in kwargs.items():
                 setattr(animation, k, v)
+            if speed != 1:
+                animation.run_time /= speed
 
         return animations
 
@@ -983,6 +1001,7 @@ class Scene:
     def play(
         self,
         *args: Animation | Mobject | _AnimationBuilder,
+        speed: float | None = None,
         subcaption: str | None = None,
         subcaption_duration: float | None = None,
         subcaption_offset: float = 0,
@@ -995,6 +1014,10 @@ class Scene:
 
         args
             Animations to be played.
+        speed
+            Positive playback multiplier overriding :attr:`animation_speed`
+            for this play. For example, ``speed=0.5`` doubles the duration
+            after applying ``run_time``. This does not retime audio files.
         subcaption
             The content of the external subcaption that should
             be added during the animation.
@@ -1016,6 +1039,9 @@ class Scene:
             animations instead.
 
         """
+        if speed is not None:
+            kwargs["speed"] = speed
+
         # In interactive mode, a renderer that needs the main thread (OpenGL) gets
         # plays from other threads there.
         if (

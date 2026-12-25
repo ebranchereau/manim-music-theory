@@ -127,3 +127,18 @@ def test_staff_transposes_guitar_positions_once():
         staff.note(GuitarNote(5, 3), 0).get_all_points(),
         staff.note(60, 0).get_all_points(),
     )
+
+
+def test_fretboard_window_uses_absolute_fret_numbers():
+    board = Fretboard(first_fret=4, frets=6, uniform_frets=True)
+    assert [n.text for n in board.numbers] == list("456789")
+    assert len(board.inlays) == 3
+    assert board.wires[0].stroke_width == board.wires[1].stroke_width
+    for fret in (4, 5, 9):
+        note = GuitarNote(6, fret)
+        assert board.position(note)[0] == pytest.approx(board.numbers[fret - 4].get_x())
+    for fret in (3, 10):
+        with pytest.raises(ValueError, match="outside"):
+            board.position(GuitarNote(1, fret))
+    with pytest.raises(ValueError, match="First fret"):
+        Fretboard(first_fret=0)

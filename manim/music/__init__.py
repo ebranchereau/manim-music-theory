@@ -5,6 +5,7 @@ from .creature import ClefBlink, ClefCreature, LowerTail, RaiseTail, ScratchHead
 from .guitar import Fretboard, FretMarker
 from .notation import Tablature, TrebleStaff
 from .tab import TabSystem
+from .tab_animations import DrawTab, EraseTab, MoveTabCursor
 from .techniques import Bend, HammerOn, PullOff, Slide, Vibrato
 from .theory import STANDARD_TUNING, GuitarNote, pitch_name
 
@@ -26,6 +27,9 @@ __all__ = [
     "GuitarNote",
     "Tablature",
     "TabSystem",
+    "DrawTab",
+    "EraseTab",
+    "MoveTabCursor",
     "TrebleStaff",
     "pitch_name",
 ]

@@ -16,6 +16,7 @@ from manim.typing import Point3D
 from manim.utils.color import BLACK, WHITE, ParsableManimColor
 
 from .notation import Tablature
+from .palette import BLUE
 from .theory import GuitarNote
 
 
@@ -231,6 +232,28 @@ class TabSystem(Tablature):
         self.masks.add(mask)
         self.numbers.add(number)
         return number
+
+    def get_cursor(
+        self,
+        eighth: float = 0,
+        *,
+        color: ParsableManimColor = BLUE,
+        stroke_width: float = 3.5,
+    ) -> Line:
+        """Make a foreground line at the given playback time in eighth notes.
+
+        Position and style the tab first. Add the cursor separately to the
+        scene and move it with ``cursor.move_to(tab.playhead(t))``.
+        """
+        span = self.lines[0].get_start() - self.lines[-1].get_start()
+        center = self.playhead(eighth)
+        cursor = Line(
+            center + 0.6 * span,
+            center - 0.6 * span,
+            color=color,
+            stroke_width=stroke_width,
+        )
+        return cursor.set_z_index(max(mob.z_index for mob in self.get_family()) + 1)
 
     def playhead(self, eighth: float) -> Point3D:
         """Interpolate playback time through the engraved note positions."""

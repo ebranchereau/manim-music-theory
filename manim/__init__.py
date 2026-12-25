@@ -31,6 +31,7 @@ from .animation.specialized import *
 from .animation.speedmodifier import *
 from .animation.transform import *
 from .animation.transform_matching_parts import *
+from .animation.transitions import *
 from .animation.updaters.mobject_update_utils import *
 from .animation.updaters.update import *
 from .appearance import *

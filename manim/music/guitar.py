@@ -41,7 +41,8 @@ class Fretboard(VGroup):
 
     Set uniform_frets=True for equally sized cells in teaching diagrams.
     Use numbers_below=True to leave space for annotations above the strings.
-    The nut is on the left. Fret 0 markers cover the open-string label.
+    The first visible fret defaults to 1. Set first_fret=4 and frets=6
+    to show frets 4 through 9 with no nut. Fret 0 always uses the tuning label.
     Position and scale the neck before creating markers, or add the markers
     to the neck to move them together.
     """
@@ -50,6 +51,7 @@ class Fretboard(VGroup):
         self,
         frets: int = 6,
         *,
+        first_fret: int = 1,
         length: float = 6.4,
         spacing: float = 0.4,
         uniform_frets: bool = False,
@@ -64,6 +66,9 @@ class Fretboard(VGroup):
             raise ValueError("Wood opacity must be between zero and one")
         if type(frets) is not int or frets < 1:
             raise ValueError("Frets must be a positive integer")
+        if type(first_fret) is not int or first_fret < 1:
+            raise ValueError("First fret must be a positive integer")
+        self.first_fret = first_fret
         if length <= 0 or spacing <= 0:
             raise ValueError("Length and spacing must be positive")
 
@@ -87,14 +92,15 @@ class Fretboard(VGroup):
         self.wires = wires = VGroup()
         self.inlays = inlays = VGroup()
         self.numbers = VGroup()
-        for fret, end in enumerate(ends):
+        for index, end in enumerate(ends):
+            fret = first_fret + index - 1
             wire = Line(half * DOWN, half * UP, color=WIRE, stroke_width=3)
             if fret == 0:
                 wire.set_stroke(color=string_color, width=8)
             wires.add(wire.shift(end * RIGHT))
-            if fret == 0:
+            if index == 0:
                 continue
-            center = self._centers[fret - 1] * length * RIGHT
+            center = self._centers[index - 1] * length * RIGHT
             number = Text(str(fret), font="Sans", color=label_color)
             number.scale_to_fit_height(spacing * 0.45)
             self.numbers.add(
@@ -134,10 +140,11 @@ class Fretboard(VGroup):
         """Return the world coordinates of a fretted or open note."""
         if note.fret == 0:
             return self.labels[note.string - 1].get_center()
-        if note.fret > len(self._centers):
+        index = note.fret - self.first_fret
+        if not 0 <= index < len(self._centers):
             raise ValueError(f"Fret {note.fret} is outside this fretboard")
         string = self.strings[note.string - 1]
-        return string.point_from_proportion(self._centers[note.fret - 1])
+        return string.point_from_proportion(self._centers[index])
 
     def marker(
         self,
