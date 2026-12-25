@@ -98,7 +98,6 @@ class OneNoteChanges(MusicScene):
             **{
                 "first_fret": 2,
                 "frets": 5,
-                "length": 7.2 if self.layout.portrait else 10,
                 "spacing": 0.73 if self.layout.portrait else 0.55,
                 "uniform_frets": True,
                 "numbers_below": True,
@@ -172,7 +171,6 @@ class OneNoteChanges(MusicScene):
                 "start": "A3" if layout.portrait else "F3",
                 "end": "C5" if layout.portrait else "D5",
                 "key_height": 4.5 if layout.portrait else 2.25,
-                "length": 11.8,
                 "labels": {60: "C", 63: "E♭", 64: "E", 67: "G"},
                 "label_size": 0.36,
                 **self.keyboard_config,

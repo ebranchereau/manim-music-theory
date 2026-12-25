@@ -53,14 +53,19 @@ def _x(m):
 
 
 class PianoKeyboard(VGroup):
-    """Use key(60), key("C4") or key(GuitarNote(3,5)) for the same key."""
+    """Use key(60), key("C4") or key(GuitarNote(3,5)) for the same key.
+
+    White keys default to key_aspect times their height, up to 9.8 units
+    overall. Explicit length overrides automatic sizing. Zoom keeps the frame.
+    """
 
     def __init__(
         self,
         start="C3",
         end="C6",
         *,
-        length=11,
+        length=None,
+        key_aspect=0.26,
         key_height=2.1,
         black_width=0.61,
         black_height=0.61,
@@ -79,8 +84,14 @@ class PianoKeyboard(VGroup):
         **kwargs,
     ):
         self.start, self.end = _bounds(start, end)
+        if not np.isfinite(key_aspect) or key_aspect <= 0:
+            raise ValueError("Key aspect must be positive and finite")
+        if length is None:
+            count = _x(self.end) - _x(self.start) + 1
+            length = min(9.8, count * key_height * key_aspect)
         if (
-            min(length, key_height, label_size) <= 0
+            not np.isfinite([length, key_height, label_size]).all()
+            or min(length, key_height, label_size) <= 0
             or not 0 < black_width < 1
             or not 0 < black_height < 1
         ):

@@ -17,6 +17,10 @@ uv run --locked python -m manim -qm example_scenes/music_theory.py FifthsOnGuita
 
 Find the MP4 in `media/videos/music_theory/720p30/`. Use `-ql` for a quick draft or `-qh` for 1080p at 60 fps. Edit [the example scene](example_scenes/music_theory.py) to change the fingerings, colors and timing.
 
+## Diagram proportions
+
+Short ranges use a compact initial width. `Fretboard(frets=5, spacing=0.45, fret_aspect=2.1)` gives each fret an average width of 2.1 string gaps. `PianoKeyboard("F3", "E4", key_height=2.45, key_aspect=0.26)` gives each white key a width of 26% of its height. Automatic lengths top out at 9.6 and 9.8 scene units respectively. Pass `length` for an exact width or use Manim’s `.scale()` to resize the whole diagram. Zoom animations keep their existing frame.
+
 ## Typography
 
 This fork loads [CMU Serif](https://ctan.org/pkg/cm-unicode) automatically for `Text`, `MarkupText`, `Paragraph` and music labels. Regular, italic, bold and bold italic are [bundled with the package](manim/mobject/text/fonts/cmu) under the SIL Open Font License. No system font installation is needed. Use `Text("Example", font="Monospace")` to override the default for one label. Code blocks retain their monospace font, and TeX uses its own template.
@@ -143,6 +147,22 @@ One beat is a quarter note. Beat zero starts at the current scene time. `MusicSc
 - Choose `instrument="guitar"`, `"piano"`, `"bass"`, `"synth"` or `None` for no synthesized notes. The audible click and visual metronome are independent. `render_audio(phrase)` returns mono 48 kHz int16 samples.
 - To use your own recordings, pass `tracks=[AudioTrack("take.wav"), Voiceover("intro.wav", beat=2)]` to `perform`. The start of each file follows the tempo map. Recorded speech and instruments play at their original speed. Voiceover lowers earlier tracks by 9 dB while it plays. Adjust `gain` and `duck` in dB. Leave enough scene time after playback for longer recordings.
 - For optional MIDI input, install with `uv sync --locked --extra midi` and keep `--extra midi` on subsequent `uv run` commands. `MusicTimeline.from_midi("take.mid")` reads type 0 or 1 files, note timing, velocities and tempo changes. Pass a zero-based `channel` to isolate a part. The default skips percussion channel 9. Use `phrase.with_fingering(positions)` to assign a matching guitar position to each note before engraving tab. MIDI pedal, pitch bends, program changes and meter changes are outside this first version.
+
+## Give the viewer a turn
+
+[MissingNote](example_scenes/phase_seven.py) plays a two-bar A minor pentatonic exercise, leaves space for the viewer to answer and reveals the last fret on the replay. Use `self.practice(PracticeLoop(phrase, speeds=(0.75, 1)), board=board, tab=tab, metronome=clock)` in a `MusicScene` to practice at two speeds. [Phase 7](PHASE_SEVEN.md) covers custom rounds, count-ins, visual hints, animated tab questions and portrait rendering.
+
+```sh
+uv run --locked python -m manim -qh example_scenes/phase_seven.py MissingNote
+```
+
+## Train the ear and review a take
+
+[ListenAndCheck](example_scenes/phase_seven_feedback.py) plays an interval, waits for an answer, and shows the notes on the keyboard. It then compares a four-note guitar exercise with a simulated take. Use `PracticeTake.from_audio(phrase, "take.wav")` for your own isolated recording. The [Phase 7 guide](PHASE_SEVEN.md#ask-an-ear-training-question) covers chord questions, scoring tolerances and synchronized feedback.
+
+```sh
+uv run --locked python -m manim -qh example_scenes/phase_seven_feedback.py ListenAndCheck
+```
 
 ## Produce a captioned lesson
 

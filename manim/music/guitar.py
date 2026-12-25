@@ -53,6 +53,8 @@ class Fretboard(VGroup):
     """Standard six-string guitar with equal-tempered fret spacing.
 
     Set uniform_frets=True for equally sized cells in teaching diagrams.
+    By default the average fret width is fret_aspect times the string spacing,
+    up to a total length of 9.6 units. Set length to choose an exact size.
     Use numbers_below=True to leave space for annotations above the strings.
     The first visible fret defaults to 1. Set first_fret=4 and frets=6
     to show frets 4 through 9 with no nut. Fret 0 always uses the tuning label.
@@ -67,7 +69,8 @@ class Fretboard(VGroup):
         *,
         first_fret: int = 1,
         tuning: tuple[int, ...] = STANDARD_TUNING,
-        length: float = 6.4,
+        length: float | None = None,
+        fret_aspect: float = 2.1,
         spacing: float = 0.4,
         uniform_frets: bool = False,
         numbers_below: bool = False,
@@ -85,7 +88,11 @@ class Fretboard(VGroup):
             raise ValueError("First fret must be a positive integer")
         self.tuning = _tuning(tuning)
         self.first_fret = first_fret
-        if length <= 0 or spacing <= 0:
+        if not np.isfinite(fret_aspect) or fret_aspect <= 0:
+            raise ValueError("Fret aspect must be positive and finite")
+        if length is None:
+            length = min(9.6, frets * spacing * fret_aspect)
+        if not np.isfinite([length, spacing]).all() or length <= 0 or spacing <= 0:
             raise ValueError("Length and spacing must be positive")
 
         self.last_fret = first_fret + frets - 1

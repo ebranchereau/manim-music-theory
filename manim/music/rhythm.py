@@ -531,6 +531,38 @@ class RhythmTab(TabSystem):
         self.end_bar.shift(-delta)
         self.shift(delta / 2)
 
+    def _question_symbols(self, numbers, symbol, scale):
+        """Give each substitute the original digit's window bounds and local frame."""
+        sources = {
+            layer.mob: (paths, lo, hi) for layer, paths, lo, hi, _, _ in self._moving
+        }
+        if any(hasattr(n, "_question_opacity") for n in numbers):
+            raise ValueError("Reuse the existing question for these fret numbers")
+        symbols = VGroup()
+        for number in numbers:
+            paths, lo, hi = sources[number]
+            # An offscreen digit may be clipped to zero width. Its uncut
+            # coordinates were captured when the scrolling window was built.
+            points = np.vstack([p for _, p in paths])
+            low, high = points.min(axis=0), points.max(axis=0)
+            width, height, _ = high - low
+            mark = symbol.copy().scale_to_fit_height(height * scale)
+            if mark.width > width:
+                mark.scale_to_fit_width(width)
+            mark.move_to((low + high) / 2).set_z_index(number.z_index)
+            if number.is_fixed_in_frame:
+                mark.fix_in_frame()
+            number._question_opacity = 1
+            mark._question_opacity = 0
+            symbols.add(mark)
+            local = [
+                (part, part.points.copy()) for part in mark.family_members_with_points()
+            ]
+            self._moving.append((_Layer(mark), local, lo, hi, False, False))
+        self.add(symbols)
+        self.seek(self._beat)
+        return symbols
+
     def _raw(self, eighth):
         return (
             np.interp(eighth, self.onsets, [*self._locations, 1.0]) * self._full_length
@@ -599,6 +631,7 @@ class RhythmTab(TabSystem):
             alpha = min(1, max(0, distance / fade)) if fade else float(distance >= 0)
             if rhythm and not self._show_rhythm:
                 alpha = 0
+            alpha *= getattr(layer.mob, "_question_opacity", 1)
             layer.reveal(alpha)
             layer.mob.music_visibility = alpha
             for part, points in paths:

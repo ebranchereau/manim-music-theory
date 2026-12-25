@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from math import floor
 from typing import Any
 
@@ -31,8 +31,10 @@ from .harmony import Chord, Scale
 from .link import MusicLink
 from .listening import BeatEnvelope, PhaseDial, PitchMeter
 from .palette import BRASS, SLATE, STAGE
+from .practice import PracticeLoop, PracticePass
 from .production import AnimatedSubtitles, Narration
 from .progression import ChordProgression, VoiceLeading
+from .review import PracticeTake, TakePlot
 from .rhythm import RhythmTab, ScrollTab
 from .tab import TabSystem
 from .theory import STANDARD_TUNING, GuitarNote
@@ -74,6 +76,8 @@ class _FollowMusic(Animation):
         metronome: Metronome | None,
         *,
         marker_size: float = 1,
+        marker_color=BRASS,
+        marker_text_color=STAGE,
         show_cursor: bool = True,
         cursor_config: dict[str, Any] | None = None,
     ):
@@ -114,11 +118,13 @@ class _FollowMusic(Animation):
                     )
                 if note in displayed:
                     marker = displayed[note].copy()
-                    marker[0].set_fill(BRASS)
-                    marker[1].set_color(STAGE)
+                    marker[0].set_fill(marker_color)
+                    marker[1].set_color(marker_text_color)
                 else:
-                    marker = board.marker(note)
-                marker[0].set_stroke(BRASS, width=2)
+                    marker = board.marker(
+                        note, color=marker_color, text_color=marker_text_color
+                    )
+                marker[0].set_stroke(marker_color, width=2)
                 marker.set_z_index(board.z_index + 3)
                 self.fingers[note] = marker
                 layer.add(marker)
@@ -239,6 +245,92 @@ class MusicScene(Scene):
             else:
                 self.wait(narration.duration)
 
+    def review_take(
+        self,
+        take: PracticeTake,
+        *animations: Any,
+        plot: TakePlot | None = None,
+        plot_config: dict | None = None,
+        play_audio: bool = True,
+        gain: float = 0,
+        **performance: Any,
+    ) -> None:
+        """Replay the analyzed clip at recorded speed with the expected score and optional feedback."""
+        if "speed" in performance:
+            raise ValueError("Set speed when analyzing the recording")
+        if plot is not None:
+            if plot.take is not take:
+                raise ValueError("The plot must describe this take")
+            animations = (*animations, plot.follow(**(plot_config or {})))
+        for analyzer in performance.pop("analyzers", ()):
+            animations = (*animations, analyzer.follow(take.samples))
+        if play_audio:
+            self.add_sound(str(_audio_path(take.samples)), gain=gain)
+        performance.setdefault("instrument", None)
+        self.perform(take.music, *animations, speed=take.speed, **performance)
+
+    def practice(
+        self,
+        loop: PracticeLoop,
+        *,
+        cues: Callable[[PracticePass], Iterable[Any]] | None = None,
+        metronome: Metronome | None = None,
+        instrument: Instrument | HarmonicTone | str | None = Instrument.GUITAR,
+        parts: Iterable[InstrumentTrack] = (),
+        accents: Iterable[int] = (0,),
+        click_volume: float = 0.25,
+        show_prompts: bool = True,
+        export_subtitles: bool = False,
+        subtitle_config: dict[str, Any] | None = None,
+        speed: float | None = None,
+        **performance: Any,
+    ) -> None:
+        """Perform a loop with count-ins, independent guide cues and response gaps.
+
+        Add the tab, board and metronome first, as for perform. A cue factory
+        returns fresh animations for each pass, including the count-in. Use
+        step.music.cue(...) to schedule a gesture inside a pass. Backing parts
+        and recordings repeat on each phrase, including lead-free responses.
+        """
+        if "click" in performance:
+            raise ValueError(
+                "Set click on each PracticeRound and count_click on the loop"
+            )
+        backing, accents = tuple(parts), tuple(accents)
+        for key in ("tracks", "analyzers"):
+            if key in performance:
+                performance[key] = tuple(performance[key])
+        for step in loop.passes(speed=self._speed(speed)):
+            instruction = step.instruction
+            actions = list(cues(step)) if cues is not None else []
+            if show_prompts:
+                script = Narration.from_beats(
+                    step.music,
+                    [(0, step.music.beats, instruction.label)],
+                    speed=step.speed,
+                )
+                actions.append(AnimatedSubtitles(script, **(subtitle_config or {})))
+            if export_subtitles:
+                self.add_subcaption(instruction.label, duration=step.duration)
+            lead = instrument if instruction.lead else None
+            layers = () if step.count_in else backing
+            # Keep the original sound when some visual hints are withheld.
+            if lead is not None and step.guide is not step.music:
+                layers = (InstrumentTrack(step.music, lead, volume=1), *layers)
+                lead = None
+            self.perform(
+                step.guide,
+                *actions,
+                metronome=metronome,
+                instrument=lead,
+                parts=layers,
+                click=instruction.click,
+                accents=accents,
+                click_volume=click_volume,
+                speed=step.speed,
+                **({} if step.count_in else performance),
+            )
+
     def perform(
         self,
         music: MusicTimeline
@@ -256,6 +348,8 @@ class MusicScene(Scene):
         hand: FingeringHand | None = None,
         picking_hand: PickingHand | None = None,
         marker_size: float = 1,
+        marker_color=BRASS,
+        marker_text_color=STAGE,
         show_cursor: bool = True,
         cursor_config: dict[str, Any] | None = None,
         click: bool = False,
@@ -346,6 +440,8 @@ class MusicScene(Scene):
                     tab,
                     metronome,
                     marker_size=marker_size,
+                    marker_color=marker_color,
+                    marker_text_color=marker_text_color,
                     show_cursor=show_cursor,
                     cursor_config=cursor_config,
                 )

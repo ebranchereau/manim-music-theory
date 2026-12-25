@@ -34,6 +34,7 @@ from .listening import BeatEnvelope, PhaseDial, PitchMeter
 from .notation import Tablature, TrebleStaff
 from .performance import Metronome, MusicScene
 from .piano import PianoKeyboard, ZoomKeyboard
+from .practice import PracticeLoop, PracticePass, PracticeRound, TabQuestion
 from .production import (
     AnimatedSubtitles,
     CaptionCue,
@@ -42,6 +43,8 @@ from .production import (
     lesson_config,
 )
 from .progression import ChordProgression, VoiceLeading
+from .quiz import AnswerChoices, EarQuestion
+from .review import NoteResult, PracticeTake, TakePlot
 from .rhythm import RhythmTab, ScrollTab
 from .tab import TabSystem
 from .tab_animations import DrawTab, EraseTab, MoveTabCursor
@@ -69,6 +72,15 @@ __all__ = [
     "HarmonicNodes",
     "FretInterval",
     "MusicScene",
+    "PracticeLoop",
+    "EarQuestion",
+    "AnswerChoices",
+    "PracticeTake",
+    "NoteResult",
+    "TakePlot",
+    "PracticeRound",
+    "PracticePass",
+    "TabQuestion",
     "DiagramTransition",
     "LessonCamera",
     "SpeechBubble",
