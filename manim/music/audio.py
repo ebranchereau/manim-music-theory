@@ -18,7 +18,9 @@ from manim._config import config
 from manim.constants import TAU
 from manim.scene.audio_mixer import SAMPLE_RATE
 
+from .theory import GuitarNote
 from .timing import MusicTimeline, _positive
+from .tuning import PitchCurve, Temperament, _cycles, _max_ratio, pitch_frequency
 
 
 @dataclass(frozen=True)
@@ -86,12 +88,20 @@ class Instrument(StrEnum):
     BASS = "bass"
     SYNTH = "synth"
 
-    def _tone(self, midi: int, samples: int, rng: np.random.Generator) -> np.ndarray:
+    def _tone(
+        self, midi: int, samples: int, rng: np.random.Generator, *, cents=0
+    ) -> np.ndarray:
         t = np.arange(samples) / SAMPLE_RATE
         if self is Instrument.GUITAR:
-            return _pluck(midi, t, rng)
+            offset = (
+                cents.at(t * SAMPLE_RATE / samples)
+                if isinstance(cents, PitchCurve)
+                else cents
+            )
+            return _pluck(midi, t, rng, offset=offset / 100)
         frequency = 440 * 2 ** ((midi - 69) / 12)
-        phase = TAU * frequency * t
+        phase = TAU * _cycles(cents, frequency, t, samples / SAMPLE_RATE)
+        highest = frequency * _max_ratio(cents)
         if self is Instrument.PIANO:
             weights = (1, 0.52, 0.33, 0.15, 0.13, 0.06, 0.04)
             decay, attack, stretch = 1.38, 620, 0.00016
@@ -104,7 +114,7 @@ class Instrument(StrEnum):
         tone = np.zeros_like(t)
         for k, weight in enumerate(weights, 1):
             partial = k * (1 + stretch * (k * k - 1))
-            if partial * frequency >= SAMPLE_RATE / 2:
+            if partial * highest >= SAMPLE_RATE / 2:
                 break
             tone += (
                 weight
@@ -117,11 +127,79 @@ class Instrument(StrEnum):
 
 
 @dataclass(frozen=True)
+class HarmonicTone:
+    """An additive voice. Weights start with the fundamental, then 2f, 3f, ..."""
+
+    weights: tuple[float, ...] = (1,)
+    reference_hz: float = 440
+    attack: float = 0.025
+    release: float = 0.09
+    decay: float = 0
+    volume: float = 0.6
+
+    def __post_init__(self):
+        weights = tuple(self.weights)
+        if not any(weights) or not all(isfinite(w) for w in weights):
+            raise ValueError(
+                "Provide finite harmonic weights with at least one nonzero entry"
+            )
+        object.__setattr__(self, "weights", weights)
+        _positive(self.reference_hz, "Reference frequency")
+        if any(
+            not isfinite(v) or v < 0
+            for v in (self.attack, self.release, self.decay, self.volume)
+        ):
+            raise ValueError(
+                "Envelope and volume values must be finite and nonnegative"
+            )
+
+    @classmethod
+    def harmonic(cls, number: int, **kwargs) -> HarmonicTone:
+        """Isolate a single one-based harmonic."""
+        if type(number) is not int or number < 1:
+            raise ValueError("Harmonic number must be a positive integer")
+        return cls((0,) * (number - 1) + (1,), **kwargs)
+
+    def partials(self, note: int | GuitarNote, *, cents: float | PitchCurve = 0):
+        """Yield baseline partials that stay below Nyquist through the bend."""
+        fundamental = pitch_frequency(note, reference_hz=self.reference_hz)
+        highest = fundamental * _max_ratio(cents)
+        for k, weight in enumerate(self.weights, 1):
+            if weight and k * highest < SAMPLE_RATE / 2:
+                yield k, k * fundamental, weight
+
+    def envelope(self, seconds, duration):
+        level = np.exp(-self.decay * seconds)
+        if self.attack:
+            level *= np.clip(seconds / self.attack, 0, 1)
+        if self.release:
+            level *= np.clip((duration - seconds) / self.release, 0, 1)
+        return level
+
+    def _tone(self, midi, samples, rng, *, cents=0):
+        t = np.arange(samples) / SAMPLE_RATE
+        sound = np.zeros_like(t)
+        f = pitch_frequency(midi, reference_hz=self.reference_hz)
+        phase = TAU * _cycles(cents, f, t, samples / SAMPLE_RATE)
+        for k, _, weight in self.partials(midi, cents=cents):
+            sound += weight * np.sin(k * phase)
+        return (
+            self.volume * sound * self.envelope(t, t[-1]) / sum(map(abs, self.weights))
+        )
+
+
+def _voice(instrument):
+    return (
+        instrument if isinstance(instrument, HarmonicTone) else Instrument(instrument)
+    )
+
+
+@dataclass(frozen=True)
 class InstrumentTrack:
     """Another instrumental part, on the lead timeline's tempo map."""
 
     music: MusicTimeline
-    instrument: Instrument | str = Instrument.BASS
+    instrument: Instrument | HarmonicTone | str = Instrument.BASS
     beat: float = 0
     volume: float = 0.6
 
@@ -133,22 +211,23 @@ class InstrumentTrack:
             or self.beat < 0
         ):
             raise ValueError("Track volume and offset must be finite and nonnegative")
-        object.__setattr__(self, "instrument", Instrument(self.instrument))
+        object.__setattr__(self, "instrument", _voice(self.instrument))
 
 
 def render_audio(
     timeline: MusicTimeline,
     *,
-    instrument: Instrument | str | None = Instrument.GUITAR,
+    instrument: Instrument | HarmonicTone | str | None = Instrument.GUITAR,
     click: bool = False,
     parts: Iterable[InstrumentTrack] = (),
+    temperament: Temperament | None = None,
     click_volume: float = 0.4,
     accents: Iterable[int] = (0,),
     speed: float = 1,
 ) -> np.ndarray:
     """Mix a phrase into mono 48 kHz int16 PCM. Round absolute sample boundaries once."""
     _positive(speed, "Speed")
-    voice = Instrument(instrument) if instrument is not None else None
+    voice = _voice(instrument) if instrument is not None else None
 
     def sample(beat: float) -> int:
         return round(timeline.seconds_at(beat) * SAMPLE_RATE / speed)
@@ -161,13 +240,17 @@ def render_audio(
     def mix(music, voice, offset, volume):
         if music.beats + offset > timeline.beats + 1e-8:
             raise ValueError("Each backing part must fit the lead timeline")
+        if temperament is not None:
+            music = music.retune(temperament)
         layer = np.zeros_like(audio)
         for event in music.events:
             if event.midi is None or not event.velocity:
                 continue
             segment = layer[sample(event.attack + offset) : sample(event.end + offset)]
             if len(segment):
-                segment += event.velocity * voice._tone(event.midi, len(segment), rng)
+                segment += event.velocity * voice._tone(
+                    event.midi, len(segment), rng, cents=event.cents
+                )
         if voice is Instrument.GUITAR:
             layer = _room(layer, 4800)
         audio[:] += layer * volume

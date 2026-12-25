@@ -1,7 +1,16 @@
 """Manim mobjects and pitch helpers for music theory and guitar lessons."""
 
-from .annotations import FretInterval, FretOutline
-from .audio import AudioTrack, Instrument, InstrumentTrack, Voiceover, render_audio
+from .acoustics import AudioWaveform, FrequencySpectrum, VibratingString
+from .annotations import FretInterval, FretOutline, HarmonicNodes
+from .audio import (
+    AudioTrack,
+    HarmonicTone,
+    Instrument,
+    InstrumentTrack,
+    Voiceover,
+    pitch_frequency,
+    render_audio,
+)
 from .chords import CAGED, ChangeChord, ChordDiagram, DrawChord
 from .circle import CircleOfFifths
 from .creature import ClefBlink, ClefCreature, LowerTail, RaiseTail, ScratchHead
@@ -10,6 +19,7 @@ from .guitar import Fretboard, FretMarker
 from .hands import FingeringHand, PickingHand
 from .harmony import Chord, Interval, Key, Scale
 from .link import MusicLink
+from .listening import BeatEnvelope, PhaseDial, PitchMeter
 from .notation import Tablature, TrebleStaff
 from .performance import Metronome, MusicScene
 from .piano import PianoKeyboard, ZoomKeyboard
@@ -20,6 +30,7 @@ from .tab_animations import DrawTab, EraseTab, MoveTabCursor
 from .techniques import Bend, HammerOn, PullOff, Slide, Vibrato
 from .theory import DADGAD, DROP_D, STANDARD_TUNING, GuitarNote, pitch_name
 from .timing import MusicEvent, MusicTimeline
+from .tuning import PitchCurve, Temperament, beat_frequency, cents_between
 from .zoom import ChangeFretPattern, StagedZoomFretboard, TransformScale, ZoomFretboard
 
 __all__ = [
@@ -37,11 +48,24 @@ __all__ = [
     "TransformScale",
     "MusicLink",
     "FretOutline",
+    "HarmonicNodes",
     "FretInterval",
     "MusicScene",
     "MusicTimeline",
     "MusicEvent",
     "Instrument",
+    "HarmonicTone",
+    "pitch_frequency",
+    "PitchCurve",
+    "Temperament",
+    "cents_between",
+    "beat_frequency",
+    "VibratingString",
+    "AudioWaveform",
+    "BeatEnvelope",
+    "PhaseDial",
+    "PitchMeter",
+    "FrequencySpectrum",
     "InstrumentTrack",
     "Metronome",
     "AudioTrack",

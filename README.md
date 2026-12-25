@@ -144,6 +144,22 @@ One beat is a quarter note. Beat zero starts at the current scene time. `MusicSc
 - To use your own recordings, pass `tracks=[AudioTrack("take.wav"), Voiceover("intro.wav", beat=2)]` to `perform`. The start of each file follows the tempo map. Recorded speech and instruments play at their original speed. Voiceover lowers earlier tracks by 9 dB while it plays. Adjust `gain` and `duck` in dB. Leave enough scene time after playback for longer recordings.
 - For optional MIDI input, install with `uv sync --locked --extra midi` and keep `--extra midi` on subsequent `uv run` commands. `MusicTimeline.from_midi("take.mid")` reads type 0 or 1 files, note timing, velocities and tempo changes. Pass a zero-based `channel` to isolate a part. The default skips percussion channel 9. Use `phrase.with_fingering(positions)` to assign a matching guitar position to each note before engraving tab. MIDI pedal, pitch bends, program changes and meter changes are outside this first version.
 
+## Show how a string vibrates
+
+[OneString](example_scenes/phase_five.py) plays the first three harmonics of the open A string individually and together. The waveform and spectrum use the synthesized samples. The final diagram shows where to touch the string above fret 12. See the [Phase 5 guide](PHASE_FIVE.md) for tone, motion, graph and fretboard controls.
+
+```sh
+uv run --locked python -m manim -qh example_scenes/phase_five.py OneString
+```
+
+## Hear pitch changes and compare tunings
+
+[Three short lessons](example_scenes/phase_five_tuning.py) show how to drive the audio with a fretboard gesture, tune a fretted note against an open string and compare equal temperament with just intonation on a keyboard. The [Phase 5 guide](PHASE_FIVE.md#play-a-fretboard-gesture) covers the arguments for pitch curves, temperament, the pitch meter, the level graph and the phase dial.
+
+```sh
+uv run --locked python -m manim -qh example_scenes/phase_five_tuning.py HearTheBend TuneByEar PureThird
+```
+
 ## Animate both hands
 
 [DropDStudy](example_scenes/phase_four_hands.py) builds a D minor chord in 6/8 from individual notes and alternates downstrokes and upstrokes. The strings sound in the order the pick crosses them. [Phase 4](PHASE_FOUR.md) covers independent hand diagrams, alternate tunings, additional instruments and score import.

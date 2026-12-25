@@ -96,3 +96,29 @@ def test_scale_degree_marker_preserves_sounding_pitch():
     marker = board.marker(GuitarNote(3, 5), label="1")
     assert marker[1].text == "1"
     assert marker.note.name == "C"
+
+
+def test_gesture_pitch_follows_the_marker_rate_and_distance():
+    board = Fretboard(10)
+    dot = board.marker(GuitarNote(3, 5))
+    slide = Slide(board, dot, 7, rate_func=lambda t: t * t)
+    assert slide.pitch_curve().at(0.5) == pytest.approx(50)
+    slide.begin()
+    slide.finish()
+    assert Slide(board, dot, 4).pitch_curve().at(1) == -300
+    for motion, destination in [(HammerOn, 9), (PullOff, 5)]:
+        marker = board.marker(dot.note)
+        gesture = motion(board, marker, destination)
+        curve = gesture.pitch_curve()
+        gesture.begin()
+        for t in (0.25, 0.4, 0.5, 0.75):
+            gesture.interpolate(t)
+            assert curve.at(t) == 100 * (marker.note.fret - dot.note.fret)
+        gesture.finish()
+    bend = Bend(board, dot, semitones=2, direction=-1)
+    np.testing.assert_allclose(
+        bend.pitch_curve().at([0, 0.2, 0.5, 0.8, 1]), [0, 100, 200, 100, 0], atol=1e-8
+    )
+    motion = Vibrato(board, dot, cycles=1, depth=0.1, peak_cents=32)
+    assert motion.pitch_curve().at(0.25) == pytest.approx(32)
+    assert motion.pitch_curve().at(0.75) == pytest.approx(-32)

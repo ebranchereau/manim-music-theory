@@ -18,6 +18,7 @@ from manim.utils.rate_functions import smoothstep
 
 from .tab import TabSystem
 from .theory import GuitarNote, _midi_class
+from .tuning import PitchCurve, Temperament, _cents
 
 
 def _positive(value: float, name: str) -> float:
@@ -37,6 +38,7 @@ class MusicEvent:
     finger: int | None = None
     stroke: str | None = None
     delay: float = 0
+    cents: float | PitchCurve = 0
 
     @property
     def attack(self) -> float:
@@ -46,6 +48,10 @@ class MusicEvent:
     def __post_init__(self) -> None:
         if self.note is not None and not isinstance(self.note, GuitarNote):
             _midi_class(self.note)
+        if not isinstance(self.cents, PitchCurve):
+            _cents(self.cents)
+        if self.note is None and self.cents:
+            raise ValueError("A rest cannot have a pitch offset")
         if not isfinite(self.start) or self.start < 0:
             raise ValueError("Start must be a nonnegative beat")
         _positive(self.beats, "Duration")
@@ -122,6 +128,7 @@ class MusicTimeline:
         *,
         beats: float | Sequence[float] = 1,
         fingers: Sequence[int | None] | None = None,
+        cents: float | PitchCurve | Sequence[float | PitchCurve] = 0,
         **kwargs: Any,
     ) -> MusicTimeline:
         """Sequence notes with either one duration or a duration per note."""
@@ -135,11 +142,35 @@ class MusicTimeline:
             fingers = [None] * len(notes)
         if len(fingers) != len(notes):
             raise ValueError("Provide one fingering per note")
-        for note, duration, finger in zip(notes, lengths, fingers, strict=True):
-            event = MusicEvent(note, start, duration, finger=finger)
+        offsets = (
+            cents
+            if isinstance(cents, Sequence)
+            else [cents if n is not None else 0 for n in notes]
+        )
+        if len(offsets) != len(notes):
+            raise ValueError("Provide one pitch offset per event")
+        for note, duration, finger, offset in zip(
+            notes, lengths, fingers, offsets, strict=True
+        ):
+            event = MusicEvent(note, start, duration, finger=finger, cents=offset)
             events.append(event)
             start = event.end
         return cls(tuple(events), **kwargs)
+
+    def retune(self, temperament: Temperament) -> MusicTimeline:
+        """Return a new performance, preserving timing, locations and bends."""
+        events = []
+        for event in self.events:
+            if event.note is None:
+                events.append(event)
+                continue
+            shift = temperament.offset(event.note)
+            cents = event.cents
+            offset = (
+                cents.shifted(shift) if isinstance(cents, PitchCurve) else cents + shift
+            )
+            events.append(replace(event, cents=offset))
+        return replace(self, events=tuple(events))
 
     @property
     def pulse_beats(self) -> float:

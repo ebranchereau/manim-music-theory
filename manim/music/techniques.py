@@ -12,6 +12,7 @@ from manim.utils.rate_functions import ease_in_out_sine, linear, smooth
 
 from .guitar import Fretboard, FretMarker
 from .theory import pitch_name
+from .tuning import PitchCurve
 
 
 class Slide(Animation):
@@ -25,6 +26,16 @@ class Slide(Animation):
         self.destination = board.note(marker.note.string, to_fret)
         board.position(self.destination)
         super().__init__(marker, **kwargs)
+
+    def _progress(self, alpha: float) -> float:
+        return float(np.clip(self.get_sub_alpha(alpha, 0, 1), 0, 1))
+
+    def pitch_curve(self, *, resolution: int = 120) -> PitchCurve:
+        """Capture the pitch change from the marker's current fret before playing."""
+        distance = 100 * (self.destination.fret - self.marker.note.fret)
+        return PitchCurve.sample(
+            lambda t: distance * self._progress(t), resolution=resolution
+        )
 
     def begin(self) -> None:
         self.source = self.marker.note
@@ -45,7 +56,7 @@ class Slide(Animation):
         super().begin()
 
     def interpolate_mobject(self, alpha: float) -> None:
-        t = float(np.clip(self.get_sub_alpha(alpha, 0, 1), 0, 1))
+        t = self._progress(alpha)
         index = t * (len(self.notes) - 1)
         i = int(index)
         j = min(i + 1, len(self.notes) - 1)
@@ -66,6 +77,9 @@ class Slide(Animation):
 class HammerOn(Slide):
     """Strike a higher fret without sliding through intervening pitches."""
 
+    def _progress(self, alpha: float) -> float:
+        return float(self.get_sub_alpha(alpha, 0, 1) >= 0.32)
+
     def _validate(self) -> None:
         if self.destination.fret <= self.source.fret:
             raise ValueError("A hammer-on needs a higher destination fret")
@@ -77,7 +91,7 @@ class HammerOn(Slide):
 
     def interpolate_mobject(self, alpha: float) -> None:
         t = self.get_sub_alpha(alpha, 0, 1)
-        landing = t >= 0.32
+        landing = bool(self._progress(alpha))
         k = -1 if landing else 0
         if self.marker.note != self.notes[k]:
             self.marker.set_label(self.labels[k])
@@ -147,6 +161,16 @@ class Bend(Animation):
         ramp = min(1.0, t / 0.4, (1 - t) / 0.4)
         return self.peak_displacement * ease_in_out_sine(ramp)
 
+    def _pitch(self, t: float) -> float:
+        return self.semitones * 100 * self.displacement(t) / self.peak_displacement
+
+    def pitch_curve(self, *, resolution: int = 120) -> PitchCurve:
+        """Follow the animation's rate function and displacement in the synth."""
+        return PitchCurve.sample(
+            lambda t: self._pitch(float(np.clip(self.get_sub_alpha(t, 0, 1), 0, 1))),
+            resolution=resolution,
+        )
+
     def _at_target_pitch(self, amount: float) -> bool:
         return amount >= 0.95 * self.peak_displacement
 
@@ -174,13 +198,22 @@ class Vibrato(Bend):
         *,
         cycles: int = 6,
         depth: float = 0.22,
+        peak_cents: float = 25,
         **kwargs: Any,
     ) -> None:
         if type(cycles) is not int or cycles < 1 or not 0 < depth <= 0.6:
             raise ValueError("Use positive whole cycles and depth in (0, 0.6]")
         self.cycles = cycles
         self.depth = depth
+        if not 0 <= peak_cents <= 12700:
+            raise ValueError(
+                "Use a nonnegative vibrato depth within the MIDI pitch span"
+            )
+        self.peak_cents = peak_cents
         super().__init__(board, marker, **kwargs)
+
+    def _pitch(self, t: float) -> float:
+        return self.peak_cents * self.displacement(t) / self.depth
 
     def _at_target_pitch(self, amount: float) -> bool:
         # Even wide vibrato keeps the original note name.

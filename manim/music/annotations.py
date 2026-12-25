@@ -187,3 +187,63 @@ class FretInterval(VGroup):
         project(self)
         if follow:
             self.add_updater(project)
+
+
+class HarmonicNodes(VGroup):
+    """Touch points along a string. Project physical distances onto a live neck."""
+
+    def __init__(
+        self,
+        board: Fretboard,
+        string: int,
+        harmonic: int,
+        *,
+        fret: int = 0,
+        radius: float = 0.36,
+        color: ParsableManimColor = BRASS,
+        stroke_width: float = 3,
+        fill_opacity: float = 0.24,
+        follow: bool = True,
+        **kwargs: Any,
+    ):
+        super().__init__(**kwargs)
+        self.note = board.note(string, fret)
+        if type(harmonic) is not int or harmonic < 2:
+            raise ValueError("Choose the second harmonic or higher")
+        if not np.isfinite(radius) or radius <= 0 or not 0 <= fill_opacity <= 1:
+            raise ValueError("Use a positive radius and an opacity between 0 and 1")
+        self.harmonic = harmonic
+        # Fret f leaves 2**(-f/12) of the open length vibrating. Each
+        # successive node leaves a fraction (1-i/n) of the remaining length.
+        self.fret_positions = tuple(
+            fret - 12 * np.log2(1 - i / harmonic) for i in range(1, harmonic)
+        )
+        self.add(
+            *(
+                VMobject(
+                    stroke_color=color,
+                    stroke_width=stroke_width,
+                    fill_color=color,
+                    fill_opacity=fill_opacity,
+                )
+                for _ in self.fret_positions
+            )
+        )
+        angles = np.linspace(0, TAU, 65)
+        circle = np.column_stack(
+            (np.cos(angles), np.sin(angles), np.zeros_like(angles))
+        )
+
+        def project(group):
+            line = board.strings[string - 1]
+            offsets = radius * np.linalg.norm(board.string_step()) * circle
+            for mark, f in zip(group, group.fret_positions, strict=True):
+                if board._left <= f <= board._right:
+                    point = line.get_start() + board._fraction(f) * line.get_vector()
+                    mark.set_points_as_corners(point + offsets)
+                else:
+                    mark.clear_points()
+
+        project(self)
+        if follow:
+            self.add_updater(project)

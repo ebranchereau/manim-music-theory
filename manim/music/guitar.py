@@ -23,7 +23,7 @@ from .palette import BLUE, BOARD, BRASS, MUTED, PAPER, SLATE, STAGE, WIRE
 from .theory import STANDARD_TUNING, GuitarNote, _tuning, pitch_name
 
 if TYPE_CHECKING:
-    from .annotations import FretInterval, FretOutline
+    from .annotations import FretInterval, FretOutline, HarmonicNodes
     from .zoom import ChangeFretPattern, ZoomFretboard
 
 
@@ -277,6 +277,14 @@ class Fretboard(VGroup):
         return (
             string.get_start() + self._center_fraction(note.fret) * string.get_vector()
         )
+
+    def harmonic_nodes(
+        self, string: int, harmonic: int, **kwargs: Any
+    ) -> HarmonicNodes:
+        """Create touch markers that follow neck zooms, including fractional frets."""
+        from .annotations import HarmonicNodes
+
+        return HarmonicNodes(self, string, harmonic, **kwargs)
 
     def outline(self, notes: Iterable[GuitarNote], **kwargs: Any) -> FretOutline:
         """Create a separate outline that tracks these positions across zooms."""

@@ -15,18 +15,28 @@ from manim.mobject.types.vectorized_mobject import VGroup
 from manim.scene.scene import Scene
 from manim.utils.rate_functions import linear, smoothstep
 
-from .audio import AudioTrack, Instrument, InstrumentTrack, _audio_path, render_audio
+from .acoustics import AudioWaveform, FrequencySpectrum, VibratingString
+from .audio import (
+    AudioTrack,
+    HarmonicTone,
+    Instrument,
+    InstrumentTrack,
+    _audio_path,
+    render_audio,
+)
 from .chords import ChordDiagram
 from .guitar import Fretboard
 from .hands import FingeringHand, PickingHand
 from .harmony import Chord, Scale
 from .link import MusicLink
+from .listening import BeatEnvelope, PhaseDial, PitchMeter
 from .palette import BRASS, SLATE, STAGE
 from .progression import ChordProgression, VoiceLeading
 from .rhythm import RhythmTab, ScrollTab
 from .tab import TabSystem
 from .theory import STANDARD_TUNING, GuitarNote
 from .timing import MusicEvent, MusicTimeline, _positive
+from .tuning import Temperament
 
 
 class Metronome(VGroup):
@@ -198,7 +208,13 @@ class MusicScene(Scene):
         click_volume: float = 0.4,
         accents: Iterable[int] = (0,),
         parts: Iterable[InstrumentTrack] = (),
-        instrument: Instrument | str | None = Instrument.GUITAR,
+        temperament: Temperament | None = None,
+        instrument: Instrument | HarmonicTone | str | None = Instrument.GUITAR,
+        string: VibratingString | None = None,
+        phase_dial: PhaseDial | None = None,
+        analyzers: Iterable[
+            AudioWaveform | FrequencySpectrum | BeatEnvelope | PitchMeter
+        ] = (),
         tracks: Iterable[AudioTrack] = (),
         speed: float | None = None,
     ) -> None:
@@ -210,6 +226,10 @@ class MusicScene(Scene):
         and a Chord sounds simultaneously. For rhythmic control pass a timeline.
         A windowed RhythmTab scrolls automatically. Set show_cursor=False
         to hide the playhead or pass color and stroke_width in cursor_config.
+        The string follows one voice and a phase dial compares simultaneous
+        pairs. Temperament shifts the lead and generated backing parts while
+        preserving fret and key positions. Analyzers use the generated
+        mix before separate recording tracks and voiceover are added.
         """
         if isinstance(music, (ChordProgression, VoiceLeading)):
             timeline = music.timeline
@@ -239,6 +259,19 @@ class MusicScene(Scene):
         factor = self._speed(speed)
         duration = timeline.duration / factor
         actions = list(animations)
+        if string is not None or phase_dial is not None:
+            tuned = timeline if temperament is None else timeline.retune(temperament)
+            if string is not None:
+                actions.append(string.follow(tuned, speed=factor))
+            if phase_dial is not None:
+                reference = (
+                    instrument.reference_hz
+                    if isinstance(instrument, HarmonicTone)
+                    else 440
+                )
+                actions.append(
+                    phase_dial.follow(tuned, speed=factor, reference_hz=reference)
+                )
         if isinstance(tab, RhythmTab) and tab.scrolling:
             actions.append(ScrollTab(tab, timeline=timeline))
         if hand is not None:
@@ -264,17 +297,21 @@ class MusicScene(Scene):
                 )
             )
         parts = tuple(parts)
-        if instrument is not None or click or parts:
+        analyzers = tuple(analyzers)
+        if instrument is not None or click or parts or analyzers:
             samples = render_audio(
                 timeline,
                 instrument=instrument,
                 click=click,
                 speed=factor,
                 parts=parts,
+                temperament=temperament,
                 accents=accents,
                 click_volume=click_volume,
             )
-            self.add_sound(str(_audio_path(samples)))
+            actions.extend(view.follow(samples) for view in analyzers)
+            if instrument is not None or click or parts:
+                self.add_sound(str(_audio_path(samples)))
         for track in tracks:
             self.add_sound(
                 str(track.path),
