@@ -52,6 +52,7 @@ from .mobject.graphing.number_line import *
 from .mobject.graphing.probability import *
 from .mobject.graphing.scale import *
 from .mobject.light import *
+from .mobject.lighting import *
 from .mobject.logo import *
 from .mobject.matrix import *
 from .mobject.mobject import *

@@ -262,6 +262,7 @@ class ManimConfig(MutableMapping):
         "assets_dir",
         "background_color",
         "background_opacity",
+        "scene_lighting",
         "disable_caching",
         "disable_caching_warning",
         "dry_run",
@@ -589,6 +590,9 @@ class ManimConfig(MutableMapping):
             parser.items("video_encoder.options", raw=True),
         )
 
+        # No override leaves each scene in control of its own lighting.
+        self.scene_lighting = parser["CLI"].getboolean("scene_lighting", fallback=None)
+
         # boolean keys
         for key in [
             "notify_outdated_version",
@@ -770,6 +774,7 @@ class ManimConfig(MutableMapping):
             "format",
             "progress_bar",
             "transparent",
+            "scene_lighting",
             "scene_names",
             "verbosity",
             "renderer",
@@ -1200,6 +1205,18 @@ class ManimConfig(MutableMapping):
     @background_color.setter
     def background_color(self, value: Any) -> None:
         self._d.__setitem__("background_color", ManimColor(value))
+
+    @property
+    def scene_lighting(self) -> bool | None:
+        """Override scene lighting, or use the scene's default when unset."""
+        return self._d["scene_lighting"]
+
+    @scene_lighting.setter
+    def scene_lighting(self, value: bool | None) -> None:
+        if value is None:
+            self._d["scene_lighting"] = None
+        else:
+            self._set_boolean("scene_lighting", value)
 
     @property
     def from_animation_number(self) -> int:

@@ -733,7 +733,10 @@ class Manager(Generic[SceneT]):
             self._frame_builder = FrameBuilder(*self.session_spec.pixel_size)
         scene = self.scene
         return self._frame_builder.build(
-            scene.camera, scene.mobjects, ambient_light=scene.ambient_light
+            scene.camera,
+            scene.mobjects,
+            ambient_light=scene.ambient_light,
+            lighting=scene.lighting,
         )
 
     def setup(self) -> None:

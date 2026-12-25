@@ -184,6 +184,10 @@ class Scene:
 
     """
 
+    #: A screen-space light and vignette. Can also be set between plays.
+    #: Transparent frames skip this layer. Independent of 3D material lights.
+    lighting: bool = False
+
     def __init__(
         self,
         renderer: str | RendererType | RendererFactory | None = None,
@@ -192,6 +196,8 @@ class Scene:
         random_seed: int | None = None,
         skip_animations: bool = False,
     ) -> None:
+        if config.scene_lighting is not None:
+            self.lighting = config.scene_lighting
         self.camera_class = camera_class
         self._camera_state: tuple[Mobject, list[float]] | None = None
         self.always_update_mobjects = always_update_mobjects

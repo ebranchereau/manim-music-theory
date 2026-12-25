@@ -2,8 +2,10 @@
 
 from .circle import CircleOfFifths
 from .creature import ClefBlink, ClefCreature, LowerTail, RaiseTail, ScratchHead
-from .guitar import Fretboard
+from .guitar import Fretboard, FretMarker
 from .notation import Tablature, TrebleStaff
+from .tab import TabSystem
+from .techniques import Bend, HammerOn, PullOff, Slide, Vibrato
 from .theory import STANDARD_TUNING, GuitarNote, pitch_name
 
 __all__ = [
@@ -15,8 +17,15 @@ __all__ = [
     "RaiseTail",
     "LowerTail",
     "Fretboard",
+    "FretMarker",
+    "Slide",
+    "Bend",
+    "Vibrato",
+    "HammerOn",
+    "PullOff",
     "GuitarNote",
     "Tablature",
+    "TabSystem",
     "TrebleStaff",
     "pitch_name",
 ]

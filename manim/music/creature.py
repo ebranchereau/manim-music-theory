@@ -18,6 +18,8 @@ from manim.typing import Point3D
 from manim.utils.color import BLACK, WHITE, ParsableManimColor
 from manim.utils.rate_functions import linear, there_and_back
 
+from .palette import CLEF
+
 # Each drawing starts at the free tip, passes through the same fixed back
 # of the clef, then follows the inside edge back to the rounded fingertip.
 _BACK = """
@@ -106,7 +108,7 @@ class ClefCreature(VGroup):
     """
 
     def __init__(
-        self, color: ParsableManimColor = "#25B7DD", height: float = 4, **kwargs: Any
+        self, color: ParsableManimColor = CLEF, height: float = 4, **kwargs: Any
     ) -> None:
         if height <= 0:
             raise ValueError("Height must be positive")

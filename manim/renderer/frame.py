@@ -16,6 +16,7 @@ import numpy as np
 from manim.camera import MultiCamera
 from manim.constants import DEFAULT_AMBIENT_LIGHT
 from manim.mobject.light import PointLight
+from manim.mobject.lighting import SceneLighting
 from manim.mobject.types.image_mobject import ImageMobjectFromCamera
 from manim.renderer._lighting import srgb_to_linear
 from manim.renderer.extract import Extractor
@@ -47,12 +48,15 @@ class FrameBuilder:
         self.pixel_width = int(pixel_width)
         self.pixel_height = int(pixel_height)
         self._extractor = Extractor()
+        self._lighting: SceneLighting | None = None
 
     def build(
         self,
         camera: Camera,
         mobjects: Iterable[Mobject],
         ambient_light: float = DEFAULT_AMBIENT_LIGHT,
+        *,
+        lighting: bool = False,
     ) -> tuple[list[RNode], RenderConfig]:
         """The snapshots of ``mobjects`` (with their families) in drawing order, and
         the configuration of a frame that ``camera`` shows.
@@ -75,6 +79,12 @@ class FrameBuilder:
                 self._view(camera, view, mobjects, sources, light_states, ambient)
                 for view in camera.image_mobjects_from_cameras
             )
+        if lighting and camera.background_opacity == 1:
+            # Apply once to the main view, behind fixed captions. Keep the
+            # layer out of scene.mobjects so clears and fades leave it alone.
+            if self._lighting is None:
+                self._lighting = SceneLighting()
+            mobjects.insert(0, self._lighting)
         nodes = _shown_views(self.nodes(camera, mobjects), sources, mobjects)
         return nodes, self.config(
             camera,

@@ -263,6 +263,12 @@ render_options = option_group(
         help="Save section videos in addition to movie file.",
     ),
     option(
+        "--lighting/--no-lighting",
+        "scene_lighting",
+        default=None,
+        help="Enable or disable the blue center light and vignette on opaque scenes.",
+    ),
+    option(
         "-t",
         "--transparent",
         is_flag=True,

@@ -671,3 +671,22 @@ def test_update_from_a_config_copies_unset_values(config: ManimConfig) -> None:
     config.update(other)
     assert config.seed is None
     assert config.frame_rate == 12
+
+
+@pytest.mark.parametrize(
+    ("flags", "expected"),
+    [([], True), (["--lighting"], True), (["--no-lighting"], False)],
+)
+def test_scene_lighting_cli_overrides_project_default(tmp_path, flags, expected):
+    scene_file = tmp_path / "scene.py"
+    scene_file.touch()
+    config_file = tmp_path / "lighting.cfg"
+    config_file.write_text("[CLI]\nscene_lighting = True\n")
+    result = CliRunner().invoke(
+        render, [str(scene_file), "--jupyter", *flags], standalone_mode=False
+    )
+    assert result.exception is None
+    candidate = ManimConfig().digest_file(config_file)
+    candidate.digest_args(result.return_value)
+    assert candidate.scene_lighting is expected
+    assert result.return_value.scene_lighting is (expected if flags else None)

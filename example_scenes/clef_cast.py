@@ -18,19 +18,22 @@ from manim import (
     VGroup,
     Wait,
 )
+from manim.music import palette
 
 
 class ClefCast(Scene):
     def construct(self):
-        host = ClefCreature("#28B6DC", height=5.1).shift(4.1 * LEFT + 0.58 * DOWN)
-        first = ClefCreature("#2583A8", height=3.85).shift(0.55 * RIGHT + 1.18 * DOWN)
-        second = ClefCreature("#44C4AD", height=3.6).shift(4.45 * RIGHT + 1.3 * DOWN)
+        host = ClefCreature(palette.CLEF, height=5.1).shift(4.1 * LEFT + 0.58 * DOWN)
+        first = ClefCreature(palette.DEEP_BLUE, height=3.85).shift(
+            0.55 * RIGHT + 1.18 * DOWN
+        )
+        second = ClefCreature(palette.SAGE, height=3.6).shift(4.45 * RIGHT + 1.3 * DOWN)
         cast = (host, first, second)
         host.look_at(first.eyes)
         for viewer in cast[1:]:
             viewer.look_at(host.eyes.get_center())
         self.add(*cast)
-        gold = "#FFCB66"
+        gold = palette.BRASS
         note = VGroup(
             Ellipse(
                 width=0.65, height=0.46, stroke_width=0, fill_opacity=1, fill_color=gold
@@ -73,7 +76,7 @@ class ClefReaction(Scene):
     """Standalone overlay with a neutral pose at both ends."""
 
     def construct(self):
-        host = ClefCreature("#28B6DC", height=6.9)
+        host = ClefCreature(palette.CLEF, height=6.9)
         neutral = host.copy()
         self.add(host)
         self.wait(0.25)

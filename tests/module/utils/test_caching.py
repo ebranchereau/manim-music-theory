@@ -135,6 +135,7 @@ def test_opengl_cache_inputs_and_per_play_policy(
             self.camera = object()
             self.backend = OpenGL(anti_alias_width=1.5)
             self.ambient_light = 0.25
+            self.lighting = False
             self.skip_animations = False
             self.session_spec = Mock(
                 video_encoder=encoder, output=Mock(is_still=False), frame_rate=60.0

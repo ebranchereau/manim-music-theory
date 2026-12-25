@@ -12,6 +12,7 @@ from manim.mobject.text.text_mobject import Text
 from manim.mobject.types.vectorized_mobject import VGroup
 from manim.utils.color import ParsableManimColor
 
+from .palette import BOARD, PAPER
 from .theory import _pitch_class
 
 
@@ -28,8 +29,8 @@ class CircleOfFifths(VGroup):
         self,
         radius: float = 2.5,
         *,
-        fill_color: ParsableManimColor = "#243541",
-        label_color: ParsableManimColor = "#F5F1E7",
+        fill_color: ParsableManimColor = BOARD,
+        label_color: ParsableManimColor = PAPER,
         **kwargs: Any,
     ) -> None:
         if radius <= 0:

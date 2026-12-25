@@ -12,6 +12,7 @@ Mobjects
    ~mobject.graph
    ~mobject.graphing
    ~mobject.light
+   ~mobject.lighting
    ~mobject.logo
    ~mobject.matrix
    ~mobject.mobject

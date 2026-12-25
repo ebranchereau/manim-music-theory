@@ -17,10 +17,11 @@ from manim.mobject.types.vectorized_mobject import VGroup
 from manim.typing import Point3D
 from manim.utils.color import ParsableManimColor
 
+from .palette import MUTED, PAPER
 from .theory import GuitarNote, pitch_name
 
-_INK = "#F5F1E7"
-_RULE = "#899CA9"
+_INK = PAPER
+_RULE = MUTED
 
 
 class _Staff(VGroup):
@@ -51,13 +52,13 @@ class _Staff(VGroup):
             ).shift(((count - 1) / 2 - i) * spacing * UP)
             for i in range(count)
         )
-        bar = Line(
+        self.end_bar = Line(
             self.lines[0].get_end(),
             self.lines[-1].get_end(),
             color=line_color,
             stroke_width=3,
         )
-        super().__init__(self.lines, bar, **kwargs)
+        super().__init__(self.lines, self.end_bar, **kwargs)
 
     @property
     def spacing(self) -> float:
@@ -96,14 +97,16 @@ class Tablature(_Staff):
     ) -> None:
         super().__init__(6, columns, length, spacing, line_color, **kwargs)
         self.background = config.background_color if background is None else background
-        letters = VGroup(
+        self.letters = VGroup(
             Text(
                 letter, font="Sans", weight=BOLD, color=label_color
             ).scale_to_fit_height(spacing * 1.18)
             for letter in "TAB"
         ).arrange(DOWN, buff=spacing * 0.3)
         self.add(
-            letters.move_to(self.lines.get_left() + length * self._header / 2 * RIGHT)
+            self.letters.move_to(
+                self.lines.get_left() + length * self._header / 2 * RIGHT
+            )
         )
 
     def note(

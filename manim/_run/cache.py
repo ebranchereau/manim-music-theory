@@ -91,7 +91,8 @@ class _SegmentCache(Generic[_SceneT]):
 
 
 def _scene_drawing_state(scene: Scene) -> dict[str, Any]:
-    """What of the scene itself (not its mobjects) changes the drawing: the ambient
-    light. Lights are mobjects of the scene, hashed with the others.
-    """
-    return {"ambient_light": scene.ambient_light}
+    """Scene settings that affect the drawing independently of its mobjects."""
+    state = {"ambient_light": scene.ambient_light}
+    if scene.lighting:
+        state["lighting"] = True
+    return state

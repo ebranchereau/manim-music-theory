@@ -26,11 +26,12 @@ from manim import (
     TrebleStaff,
     VGroup,
 )
+from manim.music import palette
 
-BACKGROUND = "#101921"
-PAPER = "#FAF4E7"
-MUTED = "#B4C4CE"
-COLORS = ("#FFCE6D", "#FF907C", "#65DFC3", "#9CB9FF")
+BACKGROUND = palette.STAGE
+PAPER = palette.PAPER
+MUTED = palette.MUTED
+COLORS = (palette.BRASS, palette.CLAY, palette.SAGE, palette.BLUE)
 NOTES = (
     GuitarNote(5, 3),  # C3
     GuitarNote(4, 5),  # G3
@@ -82,15 +83,17 @@ class FifthsOnGuitar(Scene):
         if hint.width > 6.4:
             hint.scale_to_fit_width(6.4)
         hint.to_edge(RIGHT, buff=0.53).set_y(3.23)
-        rule = Line(6.58 * LEFT, 6.58 * RIGHT, color="#425461", stroke_width=1.5).set_y(
-            2.71
-        )
+        rule = Line(
+            6.58 * LEFT, 6.58 * RIGHT, color=palette.SLATE, stroke_width=1.5
+        ).set_y(2.71)
 
         center = 3.79 * LEFT + 0.49 * DOWN
         wheel = CircleOfFifths(radius=2.63).move_to(center)
-        track = Circle(radius=2.8, color="#476070", stroke_width=1.5).move_to(center)
+        track = Circle(radius=2.8, color=palette.SLATE, stroke_width=1.5).move_to(
+            center
+        )
         ticks = VGroup(
-            Line(2.75 * UP, 2.85 * UP, color="#7994A5", stroke_width=2)
+            Line(2.75 * UP, 2.85 * UP, color=palette.WIRE, stroke_width=2)
             .rotate(i * TAU / 12, about_point=ORIGIN)
             .shift(center)
             for i in range(12)

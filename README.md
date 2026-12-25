@@ -17,6 +17,50 @@ uv run --locked python -m manim -qm example_scenes/music_theory.py FifthsOnGuita
 
 Find the MP4 in `media/videos/music_theory/720p30/`. Use `-ql` for a quick draft or `-qh` for 1080p at 60 fps. Edit [the example scene](example_scenes/music_theory.py) to change the fingerings, colors and timing.
 
+## Choose the lighting
+
+Add `--lighting` to any scene for a soft blue center and a vignette. Use `--no-lighting` to switch it off, including on scenes that enable it by default. The light stays in place when the camera moves. Fixed captions stay above it, and transparent renders skip the layer to preserve alpha.
+
+```sh
+uv run --locked python -m manim -qh --lighting example_scenes/blues_study.py BluesStudy
+uv run --locked python -m manim -qh --no-lighting example_scenes/blues_study.py BluesStudy
+```
+
+By default the effect is off. To enable it for a project, put `scene_lighting = True` under `[CLI]` in `manim.cfg`. Without a project or command-line override, a scene can set its own default.
+
+```python
+from manim import *
+
+
+class Lesson(Scene):
+    lighting = True
+
+    def construct(self):
+        title = Text("Perfect fifths").to_edge(UP).fix_in_frame()
+        self.add(CircleOfFifths(), title)
+        self.wait()
+        self.lighting = False
+        self.wait()
+```
+
+For manual control, add `SceneLighting(center_opacity=0.16, edge_opacity=0.32)` to an unlit scene, or position `RadialGlow` and `Vignette` separately. The [music palette](manim/music/palette.py) uses muted blue for motion and brass for the active note. Standard Manim color constants are unchanged.
+
+## Play along on guitar
+
+![A full-step bend in the four-bar A minor pentatonic exercise](example_scenes/assets/blues-study.png)
+
+[BluesStudy](example_scenes/blues_study.py) plays an original four-bar exercise at 75 BPM, then at 50 BPM. The same events drive the tab, finger positions and synthesized audio. Choose `BluesStudyNoRhythm` to hide stems, flags and beams without moving any notes. Set `note_glow = True` on a subclass to add a separate halo to the moving marker.
+
+```sh
+uv run --locked python -m manim -qh -s example_scenes/blues_study.py StudyTab
+uv run --locked python -m manim -qh -t --format mov example_scenes/guitar_overlay.py GuitarOverlay
+uv run --locked python -m manim -qm --lighting example_scenes/pentatonic.py Pentatonic
+```
+
+[TabSystem](manim/music/tab.py) takes durations in eighth notes. For a measure of 4/4, try `TabSystem([1, 1, 2, 4], show_rhythm=False)`. Use `tab.add_fret(GuitarNote(3, 5), 0)` to place a note and `tab.set_rhythm_visible(True)` to restore the rhythm marks.
+
+[The guitar overlays](example_scenes/guitar_overlay.py) demonstrate `Slide`, `Bend`, `Vibrato`, `HammerOn` and `PullOff`. Choose `TriadOverlay` for closed C major triads on the top three strings.
+
 ## Animate the clef
 
 ![The middle curl reaches up to scratch the clef’s head](example_scenes/assets/clef-reaction.gif)
@@ -78,7 +122,7 @@ Save this as `find_c.py` and run `uv run --locked python -m manim -ql find_c.py 
 
 Place and scale each diagram before making its markers. The returned markers are independent Manim objects, so you can animate them separately or add them to the diagram to move them together.
 
-The current scope is standard six-string tuning and individual quarter notes on a treble staff. Run the [music tests](tests/module/test_music.py) with `uv run --locked python -m pytest -q -o addopts= tests/module/test_music.py tests/module/test_clef_creature.py`.
+The current scope is standard six-string tuning and individual quarter notes on a treble staff. Run the [music tests](tests/module/test_music.py) with `uv run --locked python -m pytest -q -o addopts= tests/module/test_music.py tests/module/test_clef_creature.py tests/module/test_tab_system.py tests/module/test_guitar_techniques.py tests/module/test_lighting_layers.py`.
 
 <details>
 <summary>Original Manim Community README, installation and licenses</summary>

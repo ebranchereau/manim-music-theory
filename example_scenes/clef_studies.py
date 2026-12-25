@@ -28,8 +28,9 @@ from manim import (
     linear,
     there_and_back,
 )
+from manim.music import palette
 
-BLUE = "#25B7DD"
+BLUE = palette.CLEF
 
 # The spiral and the top loop stay fixed. Only the free end of the descending
 # stroke uncoils to reach the eyes.
@@ -129,7 +130,7 @@ def study(pose, raised):
                     start + index * 0.13 * RIGHT,
                     start + index * 0.215 * RIGHT + (0.18 - 0.035 * abs(index)) * UP,
                     stroke_width=3,
-                    color="#FFC668",
+                    color=palette.BRASS,
                 )
             )
     return character
@@ -140,7 +141,7 @@ class ClefStudies(Scene):
         for i, pose in enumerate(POSES):
             anchor = (i - 1.5) * 3.42 * RIGHT
             label = Text(
-                "ABCD"[i], font="Sans", weight=BOLD, font_size=26, color="#AEC6D2"
+                "ABCD"[i], font="Sans", weight=BOLD, font_size=26, color=palette.MUTED
             )
             self.add(label.move_to(anchor + 3.68 * UP))
             for raised in (False, True):
@@ -198,7 +199,7 @@ class LoopOptions(Scene):
             at = (i - 1.5) * 3.47 * RIGHT
             self.add(clef.scale(1.10, about_point=ORIGIN).shift(at + 0.42 * DOWN))
             self.add(
-                Text(name, font="Sans", font_size=28, color="#B6CBD4").move_to(
+                Text(name, font="Sans", font_size=28, color=palette.MUTED).move_to(
                     at + 3.18 * UP
                 )
             )
@@ -275,8 +276,8 @@ class MiddleScratch(Scene):
             curve.become(middle_curl("touch", np.sin(6 * np.pi * t)))
 
         marks = VGroup(
-            Line([0.94, 1.72, 0], [1.02, 1.92, 0], color="#FFC668", stroke_width=3),
-            Line([1.10, 1.63, 0], [1.26, 1.78, 0], color="#FFC668", stroke_width=3),
+            Line([0.94, 1.72, 0], [1.02, 1.92, 0], color=palette.BRASS, stroke_width=3),
+            Line([1.10, 1.63, 0], [1.26, 1.78, 0], color=palette.BRASS, stroke_width=3),
         )
 
         def pulse(lines, t):
@@ -351,13 +352,13 @@ def animate_a(scene, gesture):
         Line(
             origin,
             origin + 0.085 * side * RIGHT + 0.19 * UP,
-            color="#FFC668",
+            color=palette.BRASS,
             stroke_width=3,
         ),
         Line(
             origin + 0.15 * side * RIGHT - 0.08 * UP,
             origin + 0.32 * side * RIGHT + 0.06 * UP,
-            color="#FFC668",
+            color=palette.BRASS,
             stroke_width=3,
         ),
     )
@@ -399,8 +400,10 @@ class AMiddleScratch(Scene):
         clef.look_at(clef.eyes.get_center() + 4 * RIGHT)
         neutral = clef.copy()
         marks = VGroup(
-            Line([1.16, 2.51, 0], [1.245, 2.70, 0], color="#FFC668", stroke_width=3),
-            Line([1.31, 2.43, 0], [1.48, 2.57, 0], color="#FFC668", stroke_width=3),
+            Line(
+                [1.16, 2.51, 0], [1.245, 2.70, 0], color=palette.BRASS, stroke_width=3
+            ),
+            Line([1.31, 2.43, 0], [1.48, 2.57, 0], color=palette.BRASS, stroke_width=3),
         )
 
         def pulse(lines, t):

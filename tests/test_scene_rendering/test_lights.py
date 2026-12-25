@@ -166,6 +166,7 @@ def _cache_hits(tmp_path, change):
 @pytest.mark.parametrize(
     "change",
     [
+        lambda scene: setattr(scene, "lighting", True),
         lambda scene: setattr(scene, "ambient_light", 0.5),
         lambda scene: scene.light.move_to(3 * LEFT),
         lambda scene: scene.light.set_intensity(10),
@@ -173,7 +174,15 @@ def _cache_hits(tmp_path, change):
         lambda scene: scene.add(PointLight(LEFT)),
         lambda scene: scene.remove(scene.light),
     ],
-    ids=["ambient", "position", "intensity", "color", "added", "removed"],
+    ids=[
+        "scene lighting",
+        "ambient",
+        "position",
+        "intensity",
+        "color",
+        "added",
+        "removed",
+    ],
 )
 def test_cached_plays_are_not_reused_after_a_lighting_change(
     tmp_path: Path, change: Callable[[ThreeDScene], object]
@@ -259,3 +268,19 @@ def test_images_of_mobjects_have_the_ambient_light_of_scenes() -> None:
 
     _, frame = FrameBuilder(16, 9).build(Camera(), [])
     assert frame.ambient == (DEFAULT_AMBIENT_LIGHT,) * 3
+
+
+@RENDERERS
+@pytest.mark.parametrize("scene_type", [Scene, ThreeDScene])
+def test_scene_lighting_is_screen_fixed_on_both_renderers(renderer, scene_type):
+    with _settings(renderer, scene_lighting=True):
+        scene = scene_type()
+        try:
+            frame = _image(scene)
+            assert frame[27, 48, 2] > frame[27, 48, 0] > frame[0, 0, 0]
+            scene.camera.frame.shift(RIGHT)
+            np.testing.assert_allclose(_image(scene), frame, atol=1)
+            scene.lighting = False
+            assert _image(scene)[27, 48, 2] == 0
+        finally:
+            scene.renderer.close()
