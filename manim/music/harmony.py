@@ -13,6 +13,7 @@ from .theory import (
     _midi_class,
     _pitch_class,
     _pitch_name,
+    _tuning,
     pitch_name,
 )
 
@@ -185,7 +186,7 @@ class _Harmony:
         return tuple(pitches)
 
     def guitar_notes(
-        self, first_fret: int = 1, last_fret: int = 24
+        self, first_fret: int = 1, last_fret: int = 24, *, tuning=STANDARD_TUNING
     ) -> tuple[GuitarNote, ...]:
         """All matching positions in an inclusive fret range, low string first."""
         if (
@@ -194,12 +195,13 @@ class _Harmony:
             or not 0 <= first_fret <= last_fret <= 63
         ):
             raise ValueError("Use an inclusive fret range from 0 to 63")
+        tuning = _tuning(tuning)
         pitches = self.pitch_classes
         return tuple(
-            GuitarNote(s, f)
+            GuitarNote(s, f, tuning)
             for s in range(6, 0, -1)
             for f in range(first_fret, last_fret + 1)
-            if (STANDARD_TUNING[s - 1] + f) % 12 in pitches
+            if (tuning[s - 1] + f) % 12 in pitches
         )
 
 
@@ -258,19 +260,20 @@ class Scale(_Harmony):
         ):
             raise ValueError("Start on a scale tone and use available higher strings")
         notes = []
+        tuning = start.tuning
         pitch = start.midi
         for i in range(3 * strings):
             while pitch % 12 not in self.pitch_classes:
                 pitch += 1
             string = start.string - i // 3
-            notes.append(GuitarNote(string, pitch - STANDARD_TUNING[string - 1]))
+            notes.append(GuitarNote(string, pitch - tuning[string - 1], tuning))
             pitch += 1
         return tuple(notes)
 
     def box_notes(
-        self, box: Box | None = None, *, octave_shift: int = 0
+        self, box: Box | None = None, *, octave_shift: int = 0, tuning=STANDARD_TUNING
     ) -> tuple[GuitarNote, ...]:
-        """Two notes per string per box. Box 1 starts on the low-E tonic.
+        """Two notes per string per box. Box 1 starts on the sixth-string tonic.
 
         Each subsequent shape advances one scale step on every string.
         Adjacent shapes share a note per string. Shift a shape by whole octaves
@@ -284,7 +287,8 @@ class Scale(_Harmony):
             box if box is not None else self.box if self.box is not None else 1
         )
         offsets = tuple(map(_distance, self.degrees))
-        bass = STANDARD_TUNING[-1]
+        tuning = _tuning(tuning)
+        bass = tuning[-1]
         tonic = bass + (_pitch_class(self.root) - bass) % 12
         # The major shape can extend one fret behind the tonic.
         if self.kind == "major_pentatonic" and tonic == bass:
@@ -295,16 +299,16 @@ class Scale(_Harmony):
             steps = {2 * (6 - string) + b - 1 + i for b in selected for i in (0, 1)}
             for step in sorted(steps):
                 pitch = tonic + 12 * (step // 5) + offsets[step % 5]
-                notes.append(GuitarNote(string, pitch - STANDARD_TUNING[string - 1]))
+                notes.append(GuitarNote(string, pitch - tuning[string - 1], tuning))
         return tuple(notes)
 
     def guitar_notes(
-        self, first_fret: int = 1, last_fret: int = 24
+        self, first_fret: int = 1, last_fret: int = 24, *, tuning=STANDARD_TUNING
     ) -> tuple[GuitarNote, ...]:
-        notes = super().guitar_notes(first_fret, last_fret)
+        notes = super().guitar_notes(first_fret, last_fret, tuning=tuning)
         if self.box is None:
             return notes
-        selected = set(self.box_notes())
+        selected = set(self.box_notes(tuning=tuning))
         return tuple(n for n in notes if n in selected)
 
 
@@ -365,6 +369,7 @@ class Chord(_Harmony):
         last_fret: int = 24,
         inversions: Iterable[int] | None = None,
         max_stretch: int | None = None,
+        tuning=STANDARD_TUNING,
     ) -> tuple[tuple[GuitarNote, ...], ...]:
         """Find the chord's ascending voicings, one tone per selected string.
 
@@ -383,7 +388,8 @@ class Chord(_Harmony):
         ):
             raise ValueError("Maximum stretch must be a nonnegative integer")
         strings = sorted(strings, reverse=True)
-        candidates = self.guitar_notes(first_fret, last_fret)
+        tuning = _tuning(tuning)
+        candidates = self.guitar_notes(first_fret, last_fret, tuning=tuning)
         choices = (self.inversion,) if inversions is None else tuple(inversions)
         results = []
         for inversion in dict.fromkeys(choices):
@@ -392,7 +398,7 @@ class Chord(_Harmony):
                 if bass.string != strings[0] or (bass.midi - tones[0]) % 12:
                     continue
                 frets = [
-                    bass.midi + pitch - tones[0] - STANDARD_TUNING[s - 1]
+                    bass.midi + pitch - tones[0] - tuning[s - 1]
                     for s, pitch in zip(strings, tones, strict=True)
                 ]
                 if min(frets) < first_fret or max(frets) > last_fret:
@@ -405,7 +411,10 @@ class Chord(_Harmony):
                 ):
                     continue
                 results.append(
-                    tuple(GuitarNote(s, f) for s, f in zip(strings, frets, strict=True))
+                    tuple(
+                        GuitarNote(s, f, tuning)
+                        for s, f in zip(strings, frets, strict=True)
+                    )
                 )
         return tuple(sorted(results, key=lambda shape: shape[0].midi))
 

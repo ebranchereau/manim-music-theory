@@ -78,6 +78,10 @@ typst = [
 midi = [
     "mido>=1.3,<2",
 ]
+scores = [
+    "defusedxml>=0.7,<1",
+    "pyguitarpro>=0.10,<0.11",
+]
 
 [dependency-groups]
 dev = [

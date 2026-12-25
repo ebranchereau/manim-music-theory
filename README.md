@@ -138,11 +138,31 @@ class Practice(MusicScene):
 
 One beat is a quarter note. Beat zero starts at the current scene time. `MusicScene.bpm` defaults to 90 for `play_beats`, `wait_beats`, raw notes, scales and chords. An explicit timeline supplies its own tempo map. `speed=0.5` on `perform` overrides `animation_speed` and doubles the duration of both generated audio and visuals without changing pitch.
 
-- Use `MusicEvent(note, start, beats, velocity)` for overlapping notes. Supply a `GuitarNote`, a sounding MIDI pitch or `None` for a rest. Velocity runs from 0 to 1. `phrase.to_tab()` handles contiguous fretted or open positions in full 4/4 bars, including simultaneous notes of equal length on different strings. Use eighth, quarter or half notes for this layout.
+- Use `MusicEvent(note, start, beats, velocity)` for overlapping notes. Supply a `GuitarNote`, a sounding MIDI pitch or `None` for a rest. Velocity runs from 0 to 1. `phrase.to_tab()` handles contiguous fretted or open positions in complete bars of a fixed meter, including simultaneous notes of equal length on different strings. The original layout handles eighths, quarters and halves. Rests, ties across bar lines and smaller subdivisions automatically select `RhythmTab`.
 - Pass `phrase.cue(host.blink(), start=2, beats=0.5)` as a positional animation after `phrase` in `self.perform`. Use `phrase.seconds_at(beat)` and `phrase.beat_at(seconds)` to convert between time and beats.
 - Choose `instrument="guitar"`, `"piano"`, `"bass"`, `"synth"` or `None` for no synthesized notes. The audible click and visual metronome are independent. `render_audio(phrase)` returns mono 48 kHz int16 samples.
 - To use your own recordings, pass `tracks=[AudioTrack("take.wav"), Voiceover("intro.wav", beat=2)]` to `perform`. The start of each file follows the tempo map. Recorded speech and instruments play at their original speed. Voiceover lowers earlier tracks by 9 dB while it plays. Adjust `gain` and `duck` in dB. Leave enough scene time after playback for longer recordings.
 - For optional MIDI input, install with `uv sync --locked --extra midi` and keep `--extra midi` on subsequent `uv run` commands. `MusicTimeline.from_midi("take.mid")` reads type 0 or 1 files, note timing, velocities and tempo changes. Pass a zero-based `channel` to isolate a part. The default skips percussion channel 9. Use `phrase.with_fingering(positions)` to assign a matching guitar position to each note before engraving tab. MIDI pedal, pitch bends, program changes and meter changes are outside this first version.
+
+## Animate both hands
+
+[DropDStudy](example_scenes/phase_four_hands.py) builds a D minor chord in 6/8 from individual notes and alternates downstrokes and upstrokes. The strings sound in the order the pick crosses them. [Phase 4](PHASE_FOUR.md) covers independent hand diagrams, alternate tunings, additional instruments and score import.
+
+```sh
+uv run --locked python -m manim -qh example_scenes/phase_four_hands.py DropDStudy
+```
+
+For score import, include `--extra scores` with `uv run`. Read a local file with `MusicTimeline.from_guitar_pro("lesson.gp5", track=0)` or `MusicTimeline.from_musicxml("lesson.mxl", part=0)`. Pass the result to the same `perform` and `to_tab` methods.
+
+## Scroll a rhythm tab
+
+The [Phase 4 guide](PHASE_FOUR.md) covers pick directions, dotted notes, rests, triplets, ties and the scrolling window. The [example lesson](example_scenes/phase_four.py) plays five bars of A minor pentatonic with a metronome and a linked fretboard.
+
+```sh
+uv run --locked python -m manim -qh example_scenes/phase_four.py PhaseFour
+```
+
+For an existing guitar timeline, use `tab = phrase.to_tab(window_beats=8, cursor_anchor=0.38)`. Call `self.play(DrawTab(tab))` and then `self.perform(phrase, tab=tab, link=MusicLink(tab))`. The tempo map controls the scrolling automatically.
 
 ## Link guitar shapes, notation and harmony
 
@@ -317,7 +337,7 @@ Render [the presenter and viewers](example_scenes/clef_cast.py) with `uv run --l
 
 ## Build a scene
 
-One `GuitarNote` stores a string and fret. String 1 is high E, string 6 is low E and fret 0 means an open string. In standard tuning, the third fret of string 5 sounds C3 and is written C4.
+One `GuitarNote` stores a string, fret and tuning. In the default tuning string 1 is high E and string 6 is low E. Fret 0 means an open string. Use `board.note(string, fret)` to inherit a fretboard’s tuning. In standard tuning, the third fret of string 5 sounds C3 and is written C4.
 
 ```python
 from manim import DOWN, UP, FadeIn, Fretboard, GuitarNote, Scene, Tablature, TrebleStaff
@@ -349,7 +369,7 @@ Save this as `find_c.py` and run `uv run --locked python -m manim -ql find_c.py 
 
 Place and scale each diagram before making its markers. The returned markers are independent Manim objects, so you can animate them separately or add them to the diagram to move them together.
 
-The current scope is standard six-string tuning and individual quarter notes on a treble staff. Run the [music tests](tests/module/test_music.py) with `uv run --locked python -m pytest -q -o addopts= tests/module/test_music.py tests/module/test_music_harmony.py tests/module/test_music_playback.py tests/module/test_music_link.py tests/module/test_music_phase_three.py tests/module/test_fret_zoom.py tests/module/test_clef_creature.py tests/module/test_tab_system.py tests/module/test_guitar_techniques.py tests/module/test_lighting_layers.py`.
+The fretboard supports six-string tunings. The treble staff draws individual quarter notes. Run the [music tests](tests/module/test_music.py) with `uv run --locked --extra midi --extra scores python -m pytest -q -o addopts= tests/module/test_music*.py tests/module/test_fret_zoom.py tests/module/test_clef_creature.py tests/module/test_tab_system.py tests/module/test_guitar_techniques.py tests/module/test_lighting_layers.py`.
 
 <details>
 <summary>Original Manim Community README, installation and licenses</summary>

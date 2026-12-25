@@ -121,7 +121,7 @@ class MusicLink:
             copy.set_fill(opacity=0).set_stroke(
                 self.ring_color, width=self.ring_width, opacity=1
             )
-        elif kind == "key":
+        elif kind == "key" or hasattr(source, "music_interval"):
             copy.set_fill(self.color, opacity=1)
         elif kind == "sector":
             copy.set_fill(self.sector_color, opacity=self.sector_opacity)
@@ -130,7 +130,7 @@ class MusicLink:
         # Keep the original cursor and circle labels above this overlay.
         return _Layer(copy.set_z_index(source.z_index + 0.5))
 
-    def _draw(self, active, cache, layer):
+    def _draw(self, active, cache, layer, beat=None):
         visible = []
         for source, target, column, kind in self._targets():
             level = max(
@@ -149,6 +149,15 @@ class MusicLink:
             )
             if kind == "ring":
                 level *= source.get_fill_opacity()
+            level *= getattr(source, "music_visibility", 1)
+            if (
+                self.follow_columns
+                and beat is not None
+                and hasattr(source, "music_interval")
+            ):
+                start, end = source.music_interval
+                if not start <= beat < end:
+                    continue
             if level <= 0:
                 continue
             if source not in cache:
@@ -213,6 +222,7 @@ class _Highlight(Animation):
 
     def interpolate_mobject(self, alpha):
         t = min(1.0, max(0.0, self.get_sub_alpha(alpha, 0, 1)))
+        beat = None
         if isinstance(self.music, MusicTimeline):
             beat = self.music.beat_at(t * self.music.duration)
             active = {}
@@ -223,7 +233,7 @@ class _Highlight(Animation):
                 active[key] = max(level, active.get(key, 0))
         else:
             active = dict.fromkeys(self.music, t)
-        self.link._draw(active, self.cache, self.mobject)
+        self.link._draw(active, self.cache, self.mobject, beat)
 
 
 class _Transpose(Animation):

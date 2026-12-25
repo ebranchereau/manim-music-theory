@@ -20,7 +20,7 @@ from manim.utils.color import ParsableManimColor
 
 from .harmony import Box, Chord, Interval, Scale
 from .palette import BLUE, BOARD, BRASS, MUTED, PAPER, SLATE, STAGE, WIRE
-from .theory import STANDARD_TUNING, GuitarNote, pitch_name
+from .theory import STANDARD_TUNING, GuitarNote, _tuning, pitch_name
 
 if TYPE_CHECKING:
     from .annotations import FretInterval, FretOutline
@@ -66,6 +66,7 @@ class Fretboard(VGroup):
         frets: int = 6,
         *,
         first_fret: int = 1,
+        tuning: tuple[int, ...] = STANDARD_TUNING,
         length: float = 6.4,
         spacing: float = 0.4,
         uniform_frets: bool = False,
@@ -82,6 +83,7 @@ class Fretboard(VGroup):
             raise ValueError("Frets must be a positive integer")
         if type(first_fret) is not int or first_fret < 1:
             raise ValueError("First fret must be a positive integer")
+        self.tuning = _tuning(tuning)
         self.first_fret = first_fret
         if length <= 0 or spacing <= 0:
             raise ValueError("Length and spacing must be positive")
@@ -95,7 +97,7 @@ class Fretboard(VGroup):
         self.markers = VGroup()
         number_direction = DOWN if numbers_below else UP
         # The wood has a margin, but each fret ends at the outer strings.
-        half_span = (len(STANDARD_TUNING) - 1) * spacing / 2
+        half_span = (len(self.tuning) - 1) * spacing / 2
         wood_half_height = half_span + 0.35 * spacing
         wood = Rectangle(
             width=length,
@@ -135,7 +137,7 @@ class Fretboard(VGroup):
 
         self.strings = VGroup()
         self.labels = VGroup()
-        for index, midi in enumerate(STANDARD_TUNING):
+        for index, midi in enumerate(self.tuning):
             start = (half_span - index * spacing) * UP
             self.strings.add(
                 Line(
@@ -245,6 +247,7 @@ class Fretboard(VGroup):
             if first == 1 and isinstance(pattern, Scale) and pattern.box is not None
             else first,
             last,
+            tuning=self.tuning,
         )
         return [
             self._make_marker(
@@ -253,8 +256,14 @@ class Fretboard(VGroup):
             for n in notes
         ]
 
+    def note(self, string: int, fret: int) -> GuitarNote:
+        """Create a position in this board's tuning."""
+        return GuitarNote(string, fret, self.tuning)
+
     def position(self, note: GuitarNote) -> Point3D:
         """Return the world coordinates of a fretted or open note."""
+        if note.tuning != self.tuning:
+            raise ValueError("GuitarNote tuning must match the fretboard")
         if note.fret == 0:
             return self.labels[note.string - 1].get_center()
         if not self._left < note.fret <= self._right:

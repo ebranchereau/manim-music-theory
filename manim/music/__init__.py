@@ -1,22 +1,24 @@
 """Manim mobjects and pitch helpers for music theory and guitar lessons."""
 
 from .annotations import FretInterval, FretOutline
-from .audio import AudioTrack, Instrument, Voiceover, render_audio
+from .audio import AudioTrack, Instrument, InstrumentTrack, Voiceover, render_audio
 from .chords import CAGED, ChangeChord, ChordDiagram, DrawChord
 from .circle import CircleOfFifths
 from .creature import ClefBlink, ClefCreature, LowerTail, RaiseTail, ScratchHead
 from .geometry import ChromaticCircle, MusicComparison, Tonnetz
 from .guitar import Fretboard, FretMarker
+from .hands import FingeringHand, PickingHand
 from .harmony import Chord, Interval, Key, Scale
 from .link import MusicLink
 from .notation import Tablature, TrebleStaff
 from .performance import Metronome, MusicScene
 from .piano import PianoKeyboard, ZoomKeyboard
 from .progression import ChordProgression, VoiceLeading
+from .rhythm import RhythmTab, ScrollTab
 from .tab import TabSystem
 from .tab_animations import DrawTab, EraseTab, MoveTabCursor
 from .techniques import Bend, HammerOn, PullOff, Slide, Vibrato
-from .theory import STANDARD_TUNING, GuitarNote, pitch_name
+from .theory import DADGAD, DROP_D, STANDARD_TUNING, GuitarNote, pitch_name
 from .timing import MusicEvent, MusicTimeline
 from .zoom import ChangeFretPattern, StagedZoomFretboard, TransformScale, ZoomFretboard
 
@@ -40,6 +42,7 @@ __all__ = [
     "MusicTimeline",
     "MusicEvent",
     "Instrument",
+    "InstrumentTrack",
     "Metronome",
     "AudioTrack",
     "Voiceover",
@@ -52,6 +55,8 @@ __all__ = [
     "StagedZoomFretboard",
     "ChangeFretPattern",
     "STANDARD_TUNING",
+    "DROP_D",
+    "DADGAD",
     "CircleOfFifths",
     "ClefCreature",
     "ClefBlink",
@@ -59,6 +64,8 @@ __all__ = [
     "RaiseTail",
     "LowerTail",
     "Fretboard",
+    "FingeringHand",
+    "PickingHand",
     "FretMarker",
     "Slide",
     "Bend",
@@ -68,6 +75,8 @@ __all__ = [
     "GuitarNote",
     "Tablature",
     "TabSystem",
+    "RhythmTab",
+    "ScrollTab",
     "DrawTab",
     "EraseTab",
     "MoveTabCursor",

@@ -7,6 +7,7 @@ from collections import defaultdict, deque
 from collections.abc import Iterable, Iterator, Sequence
 from copy import copy
 from dataclasses import dataclass, field, replace
+from itertools import groupby
 from math import isfinite
 from pathlib import Path
 from typing import Any
@@ -33,6 +34,14 @@ class MusicEvent:
     start: float
     beats: float = 1
     velocity: float = 1
+    finger: int | None = None
+    stroke: str | None = None
+    delay: float = 0
+
+    @property
+    def attack(self) -> float:
+        """Sounding onset. The engraved column stays at start."""
+        return self.start + self.delay
 
     def __post_init__(self) -> None:
         if self.note is not None and not isinstance(self.note, GuitarNote):
@@ -40,6 +49,16 @@ class MusicEvent:
         if not isfinite(self.start) or self.start < 0:
             raise ValueError("Start must be a nonnegative beat")
         _positive(self.beats, "Duration")
+        if not 0 <= self.delay < self.beats:
+            raise ValueError("Attack delay must fit inside the note")
+        if self.finger is not None and (
+            type(self.finger) is not int or not 0 <= self.finger <= 4
+        ):
+            raise ValueError("Use 0 for thumb or finger 1 through 4")
+        if self.stroke not in (None, "down", "up"):
+            raise ValueError("Choose down, up or None")
+        if self.note is None and (self.stroke or self.finger is not None or self.delay):
+            raise ValueError("A rest cannot have fingering or a stroke")
         if not 0 <= self.velocity <= 1:
             raise ValueError("Velocity must be between zero and one")
 
@@ -64,6 +83,7 @@ class MusicTimeline:
     bpm: float = 90
     tempo_changes: tuple[tuple[float, float], ...] = ()
     beats_per_bar: int = 4
+    beat_unit: int = 4
     _beats: tuple[float, ...] = field(init=False, repr=False)
     _times: tuple[float, ...] = field(init=False, repr=False)
     _rates: tuple[float, ...] = field(init=False, repr=False)
@@ -74,6 +94,8 @@ class MusicTimeline:
             raise ValueError("A performance needs at least one note or rest")
         if type(self.beats_per_bar) is not int or self.beats_per_bar < 1:
             raise ValueError("Beats per bar must be a positive integer")
+        if type(self.beat_unit) is not int or self.beat_unit not in (2, 4, 8, 16):
+            raise ValueError("Use a meter denominator of 2, 4, 8 or 16")
         object.__setattr__(self, "events", events)
         changes = tuple((beat, bpm) for beat, bpm in self.tempo_changes)
         object.__setattr__(self, "tempo_changes", changes)
@@ -99,6 +121,7 @@ class MusicTimeline:
         notes: Iterable[GuitarNote | int | None],
         *,
         beats: float | Sequence[float] = 1,
+        fingers: Sequence[int | None] | None = None,
         **kwargs: Any,
     ) -> MusicTimeline:
         """Sequence notes with either one duration or a duration per note."""
@@ -108,11 +131,77 @@ class MusicTimeline:
             raise ValueError("Provide one duration per note")
         events = []
         start = 0.0
-        for note, duration in zip(notes, lengths, strict=True):
-            event = MusicEvent(note, start, duration)
+        if fingers is None:
+            fingers = [None] * len(notes)
+        if len(fingers) != len(notes):
+            raise ValueError("Provide one fingering per note")
+        for note, duration, finger in zip(notes, lengths, fingers, strict=True):
+            event = MusicEvent(note, start, duration, finger=finger)
             events.append(event)
             start = event.end
         return cls(tuple(events), **kwargs)
+
+    @property
+    def pulse_beats(self) -> float:
+        """Length of one metronome pulse in quarter notes."""
+        return 4 / self.beat_unit
+
+    @property
+    def bar_beats(self) -> float:
+        return self.beats_per_bar * self.pulse_beats
+
+    @property
+    def tuning(self) -> tuple[int, ...]:
+        """Common tuning of all guitar positions in the phrase."""
+        tunings = {e.note.tuning for e in self.events if isinstance(e.note, GuitarNote)}
+        if len(tunings) != 1:
+            raise ValueError("Choose a phrase with one guitar tuning")
+        return tunings.pop()
+
+    @property
+    def picking(self) -> tuple[str | None, ...]:
+        """One direction per onset, including rests."""
+        return tuple(
+            next((e.stroke for e in group if e.stroke), None)
+            for _, group in groupby(self.events, key=lambda e: e.start)
+        )
+
+    def strum(
+        self, directions: str | Sequence[str | None] = "down", *, spread: float = 0.15
+    ) -> MusicTimeline:
+        """Delay each string's attack across a chord, preserving the written rhythm.
+
+        Use a single direction or one entry per onset. None leaves a simultaneous
+        attack. Spread is the time between the outer notes in quarter beats.
+        """
+        if not isfinite(spread) or spread < 0:
+            raise ValueError("Spread must be nonnegative and finite")
+        groups = [tuple(g) for _, g in groupby(self.events, key=lambda e: e.start)]
+        if isinstance(directions, str):
+            directions = [directions if g[0].note is not None else None for g in groups]
+        if len(groups) != len(directions):
+            raise ValueError("Give one direction per onset, including rests")
+        events = []
+        for group, stroke in zip(groups, directions, strict=True):
+            if stroke is None:
+                events.extend(replace(e, stroke=None, delay=0) for e in group)
+                continue
+            if any(not isinstance(e.note, GuitarNote) for e in group):
+                raise ValueError("Use guitar positions for strums and None for rests")
+            strings = [e.note.string for e in group]
+            if len(set(strings)) != len(strings):
+                raise ValueError("A strum uses each string only once")
+            low, high = max(strings), min(strings)
+            for e in group:
+                distance = (
+                    low - e.note.string if stroke == "down" else e.note.string - high
+                )
+                events.append(
+                    replace(
+                        e, stroke=stroke, delay=spread * distance / max(1, low - high)
+                    )
+                )
+        return replace(self, events=tuple(events))
 
     @property
     def beats(self) -> float:
@@ -140,10 +229,16 @@ class MusicTimeline:
         for event in self.events:
             if event.start > beat:
                 break
-            if event.note is not None and event.velocity and beat < event.end:
+            if (
+                event.note is not None
+                and event.velocity
+                and event.attack <= beat < event.end
+            ):
                 level = smoothstep(
                     min(
-                        1.0, (beat - event.start) / attack, (event.end - beat) / release
+                        1.0,
+                        (beat - event.attack) / attack,
+                        (event.end - beat) / release,
                     )
                 )
                 yield event.note, event.start, level
@@ -184,8 +279,61 @@ class MusicTimeline:
             raise ValueError("Too many guitar positions")
         return replace(self, events=tuple(events))
 
-    def to_tab(self, **kwargs: Any) -> TabSystem:
-        """Engrave consecutive 4/4 guitar events, sharing columns for chords."""
+    def to_tab(
+        self,
+        *,
+        extended: bool = False,
+        window_beats: float | None = None,
+        **kwargs: Any,
+    ) -> TabSystem:
+        """Engrave one rhythmic voice, grouping simultaneous notes as chords.
+
+        Existing eighth, quarter and half-note phrases keep their original
+        spacing. Set extended=True for more rhythm options or window_beats
+        to move a long phrase through a fixed-width window.
+        """
+        from .rhythm import RhythmTab
+
+        rhythm_options = {
+            "cursor_anchor",
+            "edge_fade",
+            "ease_beats",
+            "show_ties",
+            "tie_color",
+            "tie_height",
+            "rest_color",
+            "measure_color",
+            "show_picking",
+            "pick_offset",
+            "show_rests",
+            "show_measure_numbers",
+            "picking",
+            "pick_color",
+            "pick_size",
+            "beam_beats",
+            "stem_width",
+            "beam_height",
+            "rhythm_color",
+            "stem_length",
+        }
+        if any(e.stroke for e in self.events):
+            kwargs.setdefault("picking", self.picking)
+        if (
+            extended
+            or (self.beats_per_bar, self.beat_unit) != (4, 4)
+            or window_beats is not None
+            or rhythm_options.intersection(kwargs)
+            or any(
+                e.note is None
+                or e.beats not in (0.5, 1, 2)
+                or (e.start % 4) + e.beats > 4
+                for e in self.events
+            )
+        ):
+            return RhythmTab(self, window_beats=window_beats, **kwargs)
+        return self._simple_tab(**kwargs)
+
+    def _simple_tab(self, **kwargs: Any) -> TabSystem:
         if self.beats_per_bar != 4:
             raise ValueError("TabSystem requires 4/4")
         columns: dict[float, list[GuitarNote]] = defaultdict(list)
@@ -213,6 +361,51 @@ class MusicTimeline:
             for note in group:
                 tab.add_fret(note, column)
         return tab
+
+    @classmethod
+    def from_musicxml(
+        cls,
+        path: str | Path,
+        *,
+        part: int | str = 0,
+        staff: int = 1,
+        voice: int | str = 1,
+        bpm: float | None = None,
+        tuning: Sequence[int] | None = None,
+        transpose: int | None = None,
+        spread: float | None = None,
+    ) -> MusicTimeline:
+        """Read partwise MusicXML or MXL. Part index starts at 0, staff and voice at 1."""
+        from .scores import read_musicxml
+
+        return read_musicxml(
+            path,
+            part=part,
+            voice=voice,
+            staff=staff,
+            bpm=bpm,
+            tuning=tuning,
+            transpose=transpose,
+            spread=spread,
+        )
+
+    @classmethod
+    def from_guitar_pro(
+        cls,
+        path: str | Path,
+        *,
+        track: int = 0,
+        voice: int = 0,
+        bpm: float | None = None,
+        tuning: Sequence[int] | None = None,
+        spread: float | None = None,
+    ) -> MusicTimeline:
+        """Read one zero-based track and voice from a GP3, GP4 or GP5 file."""
+        from .scores import read_guitar_pro
+
+        return read_guitar_pro(
+            path, track=track, voice=voice, bpm=bpm, tuning=tuning, spread=spread
+        )
 
     @classmethod
     def from_midi(

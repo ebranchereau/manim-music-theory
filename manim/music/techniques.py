@@ -11,7 +11,7 @@ from manim.mobject.types.vectorized_mobject import VGroup
 from manim.utils.rate_functions import ease_in_out_sine, linear, smooth
 
 from .guitar import Fretboard, FretMarker
-from .theory import GuitarNote, pitch_name
+from .theory import pitch_name
 
 
 class Slide(Animation):
@@ -22,7 +22,7 @@ class Slide(Animation):
     ) -> None:
         self.board = board
         self.marker = marker
-        self.destination = GuitarNote(marker.note.string, to_fret)
+        self.destination = board.note(marker.note.string, to_fret)
         board.position(self.destination)
         super().__init__(marker, **kwargs)
 
@@ -30,7 +30,7 @@ class Slide(Animation):
         self.source = self.marker.note
         self.direction = 1 if self.destination.fret >= self.source.fret else -1
         self.notes = [
-            GuitarNote(self.source.string, f)
+            self.board.note(self.source.string, f)
             for f in range(
                 self.source.fret, self.destination.fret + self.direction, self.direction
             )

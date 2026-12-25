@@ -216,6 +216,8 @@ class ChordDiagram(VGroup):
             )
         self.dots = VGroup()
         self.annotations = VGroup()
+        self.tuning = tuning[::-1]
+        self.fingering = tuple(fingers) if fingers is not None else (None,) * 6
         self.sounding = []
         self.by_string = {}
         pitch_labels = dict(
@@ -296,6 +298,27 @@ class ChordDiagram(VGroup):
         self.add(self.grid, self.barres, self.dots, self.annotations)
         self.center()
 
+    def to_timeline(self, *, beats=1, direction=None, spread=0.15, **kwargs):
+        """Play the diagram with its capo, frets, tuning and assigned fingers."""
+        from .timing import MusicEvent, MusicTimeline
+
+        events = []
+        for i, fret in enumerate(self.positions):
+            if fret is None:
+                continue
+            finger = str(self.fingering[i])
+            number = (
+                int(finger)
+                if finger in ("1", "2", "3", "4")
+                else 0
+                if finger == "T"
+                else None
+            )
+            note = GuitarNote(6 - i, fret + self.capo, self.tuning)
+            events.append(MusicEvent(note, 0, beats, finger=number))
+        phrase = MusicTimeline(events, **kwargs)
+        return phrase if direction is None else phrase.strum(direction, spread=spread)
+
     def to_fretboard(self, board: Fretboard, *, marker_config=None, **kwargs):
         """Animate a vertical chord onto a pre-positioned horizontal board.
 
@@ -305,10 +328,10 @@ class ChordDiagram(VGroup):
         return ReplacementTransform(self, markers, **kwargs)
 
     def fret_markers(self, board: Fretboard, **kwargs):
-        """Project the sounding fingering onto a standard guitar neck."""
-        if not all(isinstance(n, GuitarNote) for n in self.sounding):
-            raise ValueError("The horizontal board uses standard tuning")
-        return VGroup(*(board.marker(n, **kwargs) for n in self.sounding))
+        """Project the fingering onto a guitar neck with the same tuning."""
+        return VGroup(
+            *(board.marker(e.note, **kwargs) for e in self.to_timeline().events)
+        )
 
 
 class DrawChord(Create):

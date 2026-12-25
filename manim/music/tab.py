@@ -82,14 +82,7 @@ class TabSystem(Tablature):
         rule: ParsableManimColor = WHITE,
         **kwargs: Any,
     ) -> None:
-        if not durations or any(
-            type(d) is not int or d not in (1, 2, 4) for d in durations
-        ):
-            raise ValueError("Use durations of 1, 2 or 4 eighth notes")
-        self.onsets = (0, *accumulate(durations))
-        bars = list(range(0, self.onsets[-1] + 1, 8))
-        if self.onsets[-1] % 8 or not set(bars).issubset(self.onsets):
-            raise ValueError("Fill each 4/4 measure without crossing a bar line")
+        bars = self._measure_grid(durations)
         super().__init__(
             len(durations),
             length=length,
@@ -108,7 +101,7 @@ class TabSystem(Tablature):
             self.letters.scale_to_fit_height(3.92 * spacing).move_to(
                 left + 1.15 * spacing * RIGHT
             )
-            fours = VGroup(_four(ink), _four(ink)).arrange(DOWN, buff=0.045)
+            fours = self._meter_mark(ink).arrange(DOWN, buff=0.045)
             self.add(
                 fours.scale_to_fit_height(2.83 * spacing).move_to(
                     left + 2.95 * spacing * RIGHT
@@ -117,18 +110,10 @@ class TabSystem(Tablature):
         else:
             self.remove(self.letters)
 
-        # Weight longer notes sublinearly, leaving room before each downbeat.
-        indent = 1.24 * spacing
-        weights = np.sqrt(durations)
-        usable = length - header_width - (len(bars) - 1) * indent
-        if usable <= 0:
-            raise ValueError("System too short for the header and measures")
-        unit = usable / weights.sum()
-        self._locations = []
+        positions = self._layout(durations, bars, length, spacing, header_width)
         self.barlines = VGroup()
         self.measure_numbers = VGroup()
-        x = 0.0
-        for i, (start, stop) in enumerate(pairwise(bars)):
+        for i, x in enumerate(positions):
             origin = left + x * RIGHT
             self.barlines.add(
                 Line(
@@ -144,10 +129,6 @@ class TabSystem(Tablature):
                     origin + 3.17 * spacing * UP
                 )
             )
-            x += indent + (header_width if i == 0 else 0)
-            for column in range(self.onsets.index(start), self.onsets.index(stop)):
-                self._locations.append(x / length)
-                x += unit * weights[column]
         self.add(self.barlines, self.measure_numbers)
         self.rhythm = self._rhythm(durations)
         if not show_rhythm:
@@ -155,6 +136,39 @@ class TabSystem(Tablature):
         self.masks = VGroup()
         self.numbers = VGroup()
         self.add(self.rhythm, self.masks, self.numbers)
+
+    def _meter_mark(self, ink):
+        return VGroup(_four(ink), _four(ink))
+
+    def _layout(self, durations, bars, length, spacing, header_width):
+        # Weight longer notes sublinearly, leaving room before each downbeat.
+        indent = 1.24 * spacing
+        weights = np.sqrt(durations)
+        usable = length - header_width - (len(bars) - 1) * indent
+        if usable <= 0:
+            raise ValueError("System too short for the header and measures")
+        unit = usable / weights.sum()
+        self._locations = []
+        bar_positions = []
+        x = 0.0
+        for i, (start, stop) in enumerate(pairwise(bars)):
+            bar_positions.append(x)
+            x += indent + (header_width if i == 0 else 0)
+            for column in range(self.onsets.index(start), self.onsets.index(stop)):
+                self._locations.append(x / length)
+                x += unit * weights[column]
+        return bar_positions
+
+    def _measure_grid(self, durations):
+        if not durations or any(
+            type(d) is not int or d not in (1, 2, 4) for d in durations
+        ):
+            raise ValueError("Use durations of 1, 2 or 4 eighth notes")
+        self.onsets = (0, *accumulate(durations))
+        bars = list(range(0, self.onsets[-1] + 1, 8))
+        if self.onsets[-1] % 8 or not set(bars).issubset(self.onsets):
+            raise ValueError("Fill each 4/4 measure without crossing a bar line")
+        return bars
 
     @classmethod
     def from_notes(

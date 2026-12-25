@@ -11,6 +11,17 @@ _FLATS = ("C", "Db", "D", "Eb", "E", "F", "Gb", "G", "Ab", "A", "Bb", "B")
 STANDARD_TUNING = (64, 59, 55, 50, 45, 40)
 
 
+DROP_D = (64, 59, 55, 50, 45, 38)
+DADGAD = (62, 57, 55, 50, 45, 38)
+
+
+def _tuning(values):
+    tuning = tuple(values)
+    if len(tuning) != 6 or any(type(p) is not int or not 0 <= p <= 127 for p in tuning):
+        raise ValueError("Supply six open MIDI pitches, string 1 through string 6")
+    return tuning
+
+
 def _midi_class(midi: int) -> int:
     if type(midi) is not int or not 0 <= midi <= 127:
         raise ValueError("MIDI pitch must be an integer from 0 to 127")
@@ -43,12 +54,14 @@ def pitch_name(midi: int, *, flats: bool = False) -> str:
 
 @dataclass(frozen=True)
 class GuitarNote:
-    """One position in standard tuning. String 1 is high E and fret 0 is open."""
+    """One position. String 1 is the treble string and fret 0 is open."""
 
     string: int
     fret: int
+    tuning: tuple[int, ...] = STANDARD_TUNING
 
     def __post_init__(self) -> None:
+        object.__setattr__(self, "tuning", _tuning(self.tuning))
         if type(self.string) is not int or not 1 <= self.string <= 6:
             raise ValueError("String must be an integer from 1 to 6")
         if type(self.fret) is not int or self.fret < 0 or self.midi > 127:
@@ -57,7 +70,7 @@ class GuitarNote:
     @property
     def midi(self) -> int:
         """Sounding MIDI pitch, with middle C at 60."""
-        return STANDARD_TUNING[self.string - 1] + self.fret
+        return self.tuning[self.string - 1] + self.fret
 
     @property
     def name(self) -> str:

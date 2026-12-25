@@ -134,7 +134,7 @@ class FretInterval(VGroup):
             if type(string) is not int or not 1 <= string <= len(STANDARD_TUNING):
                 raise ValueError("Invalid end_string")
             end = GuitarNote(
-                string, start.midi + distance - STANDARD_TUNING[string - 1]
+                string, start.midi + distance - start.tuning[string - 1], start.tuning
             )
         if start == end:
             raise ValueError("Choose two distinct positions")

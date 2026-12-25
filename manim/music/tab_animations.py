@@ -35,12 +35,15 @@ class DrawTab(Succession):
     def __init__(self, tab: TabSystem, **kwargs: Any) -> None:
         marks = [
             Write(_header_and_bars(tab), stroke_width=1.2, run_time=0.72),
-            LaggedStart(
-                *(GrowFromPoint(mark, mark.get_top()) for mark in tab.rhythm),
-                lag_ratio=0.13,
-                run_time=1.16,
-            ),
         ]
+        if len(tab.rhythm):
+            marks.append(
+                LaggedStart(
+                    *(GrowFromPoint(mark, mark.get_top()) for mark in tab.rhythm),
+                    lag_ratio=0.13,
+                    run_time=1.16,
+                )
+            )
         if len(tab.numbers):
             marks.append(
                 LaggedStart(

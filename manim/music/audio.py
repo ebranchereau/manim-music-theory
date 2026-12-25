@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+from collections.abc import Iterable
 from dataclasses import dataclass
 from enum import StrEnum
 from math import ceil, isfinite
@@ -115,11 +116,34 @@ class Instrument(StrEnum):
         )
 
 
+@dataclass(frozen=True)
+class InstrumentTrack:
+    """Another instrumental part, on the lead timeline's tempo map."""
+
+    music: MusicTimeline
+    instrument: Instrument | str = Instrument.BASS
+    beat: float = 0
+    volume: float = 0.6
+
+    def __post_init__(self):
+        if (
+            not isfinite(self.volume)
+            or self.volume < 0
+            or not isfinite(self.beat)
+            or self.beat < 0
+        ):
+            raise ValueError("Track volume and offset must be finite and nonnegative")
+        object.__setattr__(self, "instrument", Instrument(self.instrument))
+
+
 def render_audio(
     timeline: MusicTimeline,
     *,
     instrument: Instrument | str | None = Instrument.GUITAR,
     click: bool = False,
+    parts: Iterable[InstrumentTrack] = (),
+    click_volume: float = 0.4,
+    accents: Iterable[int] = (0,),
     speed: float = 1,
 ) -> np.ndarray:
     """Mix a phrase into mono 48 kHz int16 PCM. Round absolute sample boundaries once."""
@@ -133,23 +157,45 @@ def render_audio(
     if not len(audio):
         raise ValueError("Performance is shorter than one audio sample")
     rng = np.random.default_rng(42)
-    if voice is not None:
-        for event in timeline.events:
+
+    def mix(music, voice, offset, volume):
+        if music.beats + offset > timeline.beats + 1e-8:
+            raise ValueError("Each backing part must fit the lead timeline")
+        layer = np.zeros_like(audio)
+        for event in music.events:
             if event.midi is None or not event.velocity:
                 continue
-            segment = audio[sample(event.start) : sample(event.end)]
+            segment = layer[sample(event.attack + offset) : sample(event.end + offset)]
             if len(segment):
                 segment += event.velocity * voice._tone(event.midi, len(segment), rng)
         if voice is Instrument.GUITAR:
-            audio = _room(audio, 4800)
+            layer = _room(layer, 4800)
+        audio[:] += layer * volume
+
+    if voice is not None:
+        mix(timeline, voice, 0, 1)
+    for part in parts:
+        mix(part.music, part.instrument, part.beat, part.volume)
     if click:
-        for beat in range(ceil(timeline.beats)):
-            start = sample(beat)
+        accents = set(accents)
+        if (
+            not isfinite(click_volume)
+            or click_volume < 0
+            or any(
+                type(i) is not int or not 0 <= i < timeline.beats_per_bar
+                for i in accents
+            )
+        ):
+            raise ValueError(
+                "Use a nonnegative click volume and zero-based accents inside each bar"
+            )
+        for beat in range(ceil(timeline.beats / timeline.pulse_beats - 1e-10)):
+            start = sample(beat * timeline.pulse_beats)
             segment = audio[start : start + round(0.07 * SAMPLE_RATE)]
             t = np.arange(len(segment)) / SAMPLE_RATE
-            frequency = 1250 if beat % timeline.beats_per_bar == 0 else 880
+            frequency = 1250 if beat % timeline.beats_per_bar in accents else 880
             segment += (
-                0.4
+                click_volume
                 * np.sin(TAU * frequency * t)
                 * np.exp(-75 * t)
                 * np.minimum(1, (0.07 - t) / 0.01)

@@ -15,28 +15,41 @@ from manim.mobject.types.vectorized_mobject import VGroup
 from manim.scene.scene import Scene
 from manim.utils.rate_functions import linear, smoothstep
 
-from .audio import AudioTrack, Instrument, _audio_path, render_audio
+from .audio import AudioTrack, Instrument, InstrumentTrack, _audio_path, render_audio
 from .chords import ChordDiagram
 from .guitar import Fretboard
+from .hands import FingeringHand, PickingHand
 from .harmony import Chord, Scale
 from .link import MusicLink
 from .palette import BRASS, SLATE, STAGE
 from .progression import ChordProgression, VoiceLeading
+from .rhythm import RhythmTab, ScrollTab
 from .tab import TabSystem
-from .theory import GuitarNote
+from .theory import STANDARD_TUNING, GuitarNote
 from .timing import MusicEvent, MusicTimeline, _positive
 
 
 class Metronome(VGroup):
     """One light per beat. Place this like any other VGroup before playback."""
 
-    def __init__(self, beats_per_bar: int = 4, **kwargs: Any) -> None:
+    def __init__(
+        self,
+        beats_per_bar: int = 4,
+        *,
+        radius: float = 0.075,
+        spacing: float = 0.21,
+        inactive_color=SLATE,
+        active_color=BRASS,
+        **kwargs: Any,
+    ) -> None:
         if type(beats_per_bar) is not int or beats_per_bar < 1:
             raise ValueError("Beats per bar must be a positive integer")
         super().__init__(
-            *(Dot(radius=0.075, color=SLATE) for _ in range(beats_per_bar)), **kwargs
+            *(Dot(radius=radius, color=inactive_color) for _ in range(beats_per_bar)),
+            **kwargs,
         )
-        self.arrange(RIGHT, buff=0.21)
+        self.active_color = active_color
+        self.arrange(RIGHT, buff=spacing)
 
 
 class _FollowMusic(Animation):
@@ -48,6 +61,10 @@ class _FollowMusic(Animation):
         board: Fretboard | None,
         tab: TabSystem | None,
         metronome: Metronome | None,
+        *,
+        marker_size: float = 1,
+        show_cursor: bool = True,
+        cursor_config: dict[str, Any] | None = None,
     ):
         self.timeline = timeline
         self.duration = timeline.duration
@@ -56,24 +73,23 @@ class _FollowMusic(Animation):
         layer = VGroup()
         self.cursor = None
         self.lights = VGroup()
+        self.marker_size = _positive(marker_size, "Marker size")
         self.fingers = {}
         if tab is not None:
-            if (
-                tuple(
-                    2 * beat
-                    for beat in sorted(
-                        {e.start for e in timeline.events} | {timeline.beats}
-                    )
+            if tuple(
+                2 * beat
+                for beat in sorted(
+                    {e.start for e in timeline.events} | {timeline.beats}
                 )
-                != tab.onsets
-            ):
+            ) != getattr(tab, "event_onsets", tab.onsets):
                 raise ValueError("Tab onsets must match the music timeline")
-            self.cursor = tab.get_cursor()
-            layer.add(self.cursor)
+            if show_cursor:
+                self.cursor = tab.get_cursor(**(cursor_config or {}))
+                layer.add(self.cursor)
         if metronome is not None:
             if len(metronome) != timeline.beats_per_bar:
                 raise ValueError("Metronome must match the beats per bar")
-            self.lights = metronome.copy().set_color(BRASS)
+            self.lights = metronome.copy().set_color(metronome.active_color)
             layer.add(self.lights)
         if board is not None:
             displayed = {m.note: m for m in board.markers}
@@ -103,9 +119,10 @@ class _FollowMusic(Animation):
         if self.cursor is not None:
             self.cursor.move_to(self.tab.playhead(beat * 2))
             self.cursor.set_opacity(smoothstep(min(1.0, alpha * 50, (1 - alpha) * 50)))
+        pulse = beat / self.timeline.pulse_beats
         for i, light in enumerate(self.lights):
-            active = floor(beat) % len(self.lights) == i
-            light.set_opacity((1 - (beat % 1) ** 2) if active and alpha < 1 else 0)
+            active = floor(pulse) % len(self.lights) == i
+            light.set_opacity((1 - (pulse % 1) ** 2) if active and alpha < 1 else 0)
         if not self.fingers:
             return
         levels = {}
@@ -119,7 +136,9 @@ class _FollowMusic(Animation):
                 # Query the live neck after any parallel zoom, even mid-phrase.
                 spacing = np.linalg.norm(self.board.string_step())
                 size = spacing * self.board._marker_scale(note.fret)
-                marker.scale_to_fit_width(size * (0.92 + 0.13 * level))
+                marker.scale_to_fit_width(
+                    self.marker_size * size * (0.92 + 0.13 * level)
+                )
                 marker.move_to(self.board.position(note))
                 marker.set_opacity(level)
             else:
@@ -170,7 +189,15 @@ class MusicScene(Scene):
         tab: TabSystem | None = None,
         metronome: Metronome | None = None,
         link: MusicLink | None = None,
+        hand: FingeringHand | None = None,
+        picking_hand: PickingHand | None = None,
+        marker_size: float = 1,
+        show_cursor: bool = True,
+        cursor_config: dict[str, Any] | None = None,
         click: bool = False,
+        click_volume: float = 0.4,
+        accents: Iterable[int] = (0,),
+        parts: Iterable[InstrumentTrack] = (),
         instrument: Instrument | str | None = Instrument.GUITAR,
         tracks: Iterable[AudioTrack] = (),
         speed: float | None = None,
@@ -181,6 +208,8 @@ class MusicScene(Scene):
         to pulse marked pitches across diagrams, and tab for a moving cursor. A boxed scale
         uses its guitar positions, an unboxed scale plays one ascending pass,
         and a Chord sounds simultaneously. For rhythmic control pass a timeline.
+        A windowed RhythmTab scrolls automatically. Set show_cursor=False
+        to hide the playhead or pass color and stroke_width in cursor_config.
         """
         if isinstance(music, (ChordProgression, VoiceLeading)):
             timeline = music.timeline
@@ -190,31 +219,60 @@ class MusicScene(Scene):
             )
         elif isinstance(music, MusicTimeline):
             timeline = music
-        elif isinstance(music, (Chord, ChordDiagram)):
-            pitches = (
-                music.sounding
-                if isinstance(music, ChordDiagram)
-                else music.midi_notes()
-            )
+        elif isinstance(music, ChordDiagram):
+            timeline = music.to_timeline(bpm=self.bpm)
+        elif isinstance(music, Chord):
+            pitches = music.midi_notes()
             timeline = MusicTimeline(
                 tuple(MusicEvent(n, 0) for n in pitches), bpm=self.bpm
             )
         else:
             if isinstance(music, Scale):
                 music = (
-                    music.box_notes() if music.box is not None else music.midi_notes()
+                    music.box_notes(
+                        tuning=board.tuning if board is not None else STANDARD_TUNING
+                    )
+                    if music.box is not None
+                    else music.midi_notes()
                 )
             timeline = MusicTimeline.from_notes(music, bpm=self.bpm)
         factor = self._speed(speed)
         duration = timeline.duration / factor
         actions = list(animations)
+        if isinstance(tab, RhythmTab) and tab.scrolling:
+            actions.append(ScrollTab(tab, timeline=timeline))
+        if hand is not None:
+            actions.append(hand.follow(timeline))
+        if picking_hand is not None:
+            actions.append(
+                picking_hand.follow(
+                    timeline, directions=getattr(tab, "directions", None)
+                )
+            )
         if link is not None:
             actions.append(link.follow(timeline))
         if any(m is not None for m in (board, tab, metronome)):
-            actions.append(_FollowMusic(timeline, board, tab, metronome))
-        if instrument is not None or click:
+            actions.append(
+                _FollowMusic(
+                    timeline,
+                    board,
+                    tab,
+                    metronome,
+                    marker_size=marker_size,
+                    show_cursor=show_cursor,
+                    cursor_config=cursor_config,
+                )
+            )
+        parts = tuple(parts)
+        if instrument is not None or click or parts:
             samples = render_audio(
-                timeline, instrument=instrument, click=click, speed=factor
+                timeline,
+                instrument=instrument,
+                click=click,
+                speed=factor,
+                parts=parts,
+                accents=accents,
+                click_volume=click_volume,
             )
             self.add_sound(str(_audio_path(samples)))
         for track in tracks:
