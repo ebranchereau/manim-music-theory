@@ -36,8 +36,11 @@ class Slide(Animation):
             )
         ]
         self.points = [self.board.position(n) for n in self.notes]
+        self.scales = [self.board._marker_scale(n.fret) for n in self.notes]
+        self.original_width = self.marker[0].width
         self.labels = [
-            self.board.pitch_label(n.name, self.marker.text_color) for n in self.notes
+            self.board.pitch_label(n.name, self.marker.text_color).scale(scale)
+            for n, scale in zip(self.notes, self.scales, strict=True)
         ]
         super().begin()
 
@@ -49,6 +52,11 @@ class Slide(Animation):
         self.marker.move_to(
             self.points[i] + (index - i) * (self.points[j] - self.points[i])
         )
+        size = self.scales[i] + (index - i) * (self.scales[j] - self.scales[i])
+        if size != self.scales[0] or self.marker[0].width != self.original_width:
+            self.marker[0].scale_to_fit_width(
+                self.original_width * size / self.scales[0]
+            )
         k = round(index)
         if self.marker.note != self.notes[k]:
             self.marker.set_label(self.labels[k])
@@ -65,7 +73,6 @@ class HammerOn(Slide):
     def begin(self) -> None:
         self.source = self.marker.note
         self._validate()
-        self.original_width = self.marker[0].width
         super().begin()
 
     def interpolate_mobject(self, alpha: float) -> None:
@@ -77,7 +84,9 @@ class HammerOn(Slide):
             self.marker.note = self.notes[k]
         self.marker.move_to(self.points[k])
         size = 1 + 0.26 * np.sin(np.pi * (t - 0.32) / 0.68) if landing else 1
-        self.marker[0].scale_to_fit_width(self.original_width * size)
+        self.marker[0].scale_to_fit_width(
+            self.original_width * size * self.scales[k] / self.scales[0]
+        )
 
 
 class PullOff(HammerOn):
@@ -131,7 +140,7 @@ class Bend(Animation):
         self.normal_label = self.marker[1]
         self.bent_label = self.board.pitch_label(
             pitch_name(self.marker.note.midi + self.semitones), self.marker.text_color
-        )
+        ).scale(self.board._marker_scale(self.marker.note.fret))
         super().begin()
 
     def displacement(self, t: float) -> float:

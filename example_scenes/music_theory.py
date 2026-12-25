@@ -46,19 +46,16 @@ def caption(index):
     pair = VGroup()
     if index:
         pair.add(
-            Text(NOTES[index - 1].name, font="Serif", color=COLORS[index - 1]),
+            Text(NOTES[index - 1].name, color=COLORS[index - 1]),
             Arrow(0.27 * LEFT, 0.27 * RIGHT, buff=0, color=MUTED, stroke_width=3),
         )
-    pair.add(Text(note.name, font="Serif", color=COLORS[index]))
+    pair.add(Text(note.name, color=COLORS[index]))
     pair.arrange(RIGHT, buff=0.16).scale_to_fit_height(0.62)
     if pair.width > 2.85:
         pair.scale_to_fit_width(2.85)
-    title = Text(
-        "Perfect fifth" if index else "Start on", font="Sans", color=PAPER, font_size=23
-    )
+    title = Text("Perfect fifth" if index else "Start on", color=PAPER, font_size=23)
     position = Text(
         f"String {note.string}  ·  Fret {note.fret}",
-        font="Sans",
         color=MUTED,
         font_size=20,
     )
@@ -70,13 +67,12 @@ class FifthsOnGuitar(Scene):
 
     def construct(self):
         self.camera.background_color = BACKGROUND
-        title = Text("The circle of fifths", font="Serif", font_size=52, color=PAPER)
+        title = Text("The circle of fifths", font_size=52, color=PAPER)
         if title.width > 6.4:
             title.scale_to_fit_width(6.4)
         title.to_edge(LEFT, buff=0.53).set_y(3.28)
         hint = Text(
             "Each step clockwise adds 7 semitones.",
-            font="Sans",
             font_size=24,
             color=MUTED,
         )

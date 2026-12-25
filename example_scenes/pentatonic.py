@@ -21,14 +21,14 @@ POSITIONS = tuple(
 MAJOR, MINOR = POSITIONS[1:], POSITIONS[:-1]
 
 
-def label(words, size=28, color=PAPER, serif=False):
-    return Text(words, font="Serif" if serif else "Sans", font_size=size, color=color)
+def label(words, size=28, color=PAPER):
+    return Text(words, font_size=size, color=color)
 
 
 def token(key):
     return VGroup(
         Dot(radius=0.43, color=COLORS[key]),
-        Text(key, font="Sans", weight=BOLD, color=BG, font_size=34),
+        Text(key, weight=BOLD, color=BG, font_size=34),
     )
 
 
@@ -49,7 +49,7 @@ class Pentatonic(Scene):
         self.add_sound(str(Path(__file__).with_name("assets") / "pentatonic.wav"))
         host = ClefCreature(height=3.85).shift(5.1 * LEFT)
         student = ClefCreature(palette.SAGE, height=3).shift(5.1 * RIGHT + 0.42 * DOWN)
-        title = label("Five notes", 64, serif=True).shift(1.27 * UP)
+        title = label("Five notes", 64).shift(1.27 * UP)
         notes = row("CDEGA")
         question = label("Major or minor?", 37, MUTED).shift(1.27 * DOWN)
         host.look_at(notes)
@@ -66,7 +66,7 @@ class Pentatonic(Scene):
         self.play(FadeOut(Group(*self.mobjects)), run_time=0.45)
 
         wheel = CircleOfFifths(2.82).shift(3.60 * RIGHT)
-        heading = label("The circle of fifths", 42, serif=True).move_to([-3.25, 2.4, 0])
+        heading = label("The circle of fifths", 42).move_to([-3.25, 2.4, 0])
         hint = label("Start on C", 28, MUTED).move_to([-3.25, 1.42, 0])
         chain = row("CGDAE").move_to([-3.25, 0.25, 0])
         guide = (
@@ -128,9 +128,7 @@ class Pentatonic(Scene):
         self.play(chain[0].animate(rate_func=there_and_back).scale(1.2), run_time=0.7)
         self.cue(19)
         self.play(
-            Transform(
-                heading, label("C major pentatonic", 43, serif=True).move_to(heading)
-            ),
+            Transform(heading, label("C major pentatonic", 43).move_to(heading)),
             guide.blink(),
             run_time=0.65,
         )
@@ -147,7 +145,7 @@ class Pentatonic(Scene):
         self.exercise(MINOR, "A minor pentatonic", 41)
         self.cue(49)
         self.play(FadeOut(Group(*self.mobjects)), run_time=0.45)
-        ending = label("Same five notes", 48, serif=True).shift(2.72 * UP)
+        ending = label("Same five notes", 48).shift(2.72 * UP)
         self.play(FadeIn(ending), run_time=0.45)
         for keys, words, y in [("CDEGA", "C major", 0.98), ("ACDEG", "A minor", -0.7)]:
             chips = row(keys).move_to([1.52, y, 0])
@@ -163,7 +161,7 @@ class Pentatonic(Scene):
     def exercise(self, scale, title, start):
         root = scale[0]
         color = COLORS[root.name]
-        heading = label(title, 46, serif=True).to_edge(LEFT, buff=0.6).set_y(3.27)
+        heading = label(title, 46).to_edge(LEFT, buff=0.6).set_y(3.27)
         start_text = "Open fifth string" if not root.fret else "Fifth string  ·  Fret 3"
         hint = label(start_text, 25, color).to_edge(RIGHT, buff=0.6).set_y(3.24)
         rule = Line(6.5 * LEFT, 6.5 * RIGHT, color=palette.SLATE, stroke_width=2).set_y(

@@ -17,6 +17,12 @@ uv run --locked python -m manim -qm example_scenes/music_theory.py FifthsOnGuita
 
 Find the MP4 in `media/videos/music_theory/720p30/`. Use `-ql` for a quick draft or `-qh` for 1080p at 60 fps. Edit [the example scene](example_scenes/music_theory.py) to change the fingerings, colors and timing.
 
+## Typography
+
+This fork loads [CMU Serif](https://ctan.org/pkg/cm-unicode) automatically for `Text`, `MarkupText`, `Paragraph` and music labels. Regular, italic, bold and bold italic are [bundled with the package](manim/mobject/text/fonts/cmu) under the SIL Open Font License. No system font installation is needed. Use `Text("Example", font="Monospace")` to override the default for one label. Code blocks retain their monospace font, and TeX uses its own template.
+
+CMU Serif uses the bundled Manim Accidentals face for ♭, ♯ and ♮ in text, notation and diagrams. Write `Text("B♭ minor")` or `Text("F♯ major")` directly. The [glyph source](scripts/build_accidentals.py) is included for editing.
+
 ## A minor pentatonic
 
 ![Bebas Neue on the left and CMU Serif on the right, showing the five notes on a chromatic circle](example_scenes/assets/pentatonic-fonts.png)
@@ -25,10 +31,82 @@ The [A minor lesson](example_scenes/a_minor.py) turns seven notes into five, mov
 
 ```sh
 uv run --locked python -m manim -qh example_scenes/a_minor.py AMinorPentatonic
-uv run --locked python -m manim -qh example_scenes/a_minor.py CMUPentatonic
+uv run --locked python -m manim -qh example_scenes/a_minor.py BebasPentatonic
 ```
 
-The first version uses [Bebas Neue](https://github.com/google/fonts/tree/main/ofl/bebasneue). The second uses [CMU Serif](https://ctan.org/pkg/cm-unicode), the text family in [3Blue1Brown’s video configuration](https://github.com/3b1b/videos/blob/master/custom_config.yml). Both are bundled with their [font licenses](example_scenes/assets/fonts) and loaded for the render.
+The default scene uses CMU Serif, the text family in [3Blue1Brown’s video configuration](https://github.com/3b1b/videos/blob/master/custom_config.yml). The previous `CMUPentatonic` command still works. For the condensed version, choose `BebasPentatonic` with [Bebas Neue](manim/mobject/text/fonts/bebas).
+
+## Scales, chords and fretboard zoom
+
+Render the [five-box walkthrough or the linked score and tab](example_scenes/scale_boxes.py) from the project root.
+
+```sh
+uv run --locked python -m manim -qh example_scenes/scale_boxes.py PentatonicBoxes
+uv run --locked python -m manim -qh example_scenes/scale_boxes.py StagedFretZoom
+uv run --locked python -m manim -qh -t --format mov example_scenes/scale_boxes.py LinkedViews
+```
+
+```python
+from manim import *
+
+
+class AcrossTheNeck(Scene):
+    def construct(self):
+        scale = Scale("A", "minor_pentatonic", box=1)
+        board = Fretboard(first_fret=4, frets=6, length=12, uniform_frets=True)
+        board.set_pattern(scale)
+        self.play(FadeIn(board))
+        self.play(board.animate.set_fret_range(1, 18), run_time=2.5)
+        self.play(board.animate.set_pattern(scale, box=[1, 2, 3, 4, 5]))
+        self.play(board.animate.set_fret_range(13, 18), run_time=2)
+        self.play(board.animate.set_pattern(scale, box=5, labels="degrees"))
+```
+
+**Box numbering.** Major and minor pentatonic box 1 start on the low-E tonic. Each next box starts one scale step higher. Each shape has two positions per string in standard tuning. For A minor, box 1 covers frets 5–8 and box 5 covers 14–17. Use `scale.box_notes(5, octave_shift=-1)` to get that fifth shape at frets 2–5. Shared positions appear once when combining boxes. Omit the box on a fresh scale to map all matching fretted notes in view. For chords, the map shows all available chord tones.
+
+**Zoom and pan.** Fret endpoints are inclusive. Change both endpoints to pan, widen the range to zoom out, or narrow it to zoom in. String spacing and the frame stay fixed. Markers and numbers shrink uniformly only where space gets tight. Realistic spacing is the default. Use separate plays for pattern changes and range changes. Multiple keyframes can run alongside other animations.
+
+```python
+self.play(Succession(
+    ZoomFretboard(board, 1, 18, run_time=2.5),
+    ZoomFretboard(board, 8, 13, run_time=2),
+    ZoomFretboard(board, 4, 9, run_time=1.5),
+))
+```
+
+**Reveal one fret at a time.** Use `StagedZoomFretboard` to narrow the current section first, then extend the strings one fret per side until they fill the original width. Zooming in reverses the sequence. Each side stops independently at its target. The two ranges must be nested. For a pan, use `ZoomFretboard`.
+
+```python
+board = Fretboard(first_fret=8, frets=6, length=12, uniform_frets=True)
+board.set_pattern(Scale("A", "minor_pentatonic"))
+self.add(board)
+self.play(StagedZoomFretboard(board, 3, 18, run_time=4.2))
+self.play(StagedZoomFretboard(board, 8, 13, run_time=4.2))
+```
+
+`zoom_fraction=0.4` reserves 40% of the duration for resizing and the remaining 60% for individual frets. String spacing stays constant during both phases.
+
+`board.markers` contains the current pattern. For a separate finger animated with `Slide`, `Bend` or `Vibrato`, attach it with `board.add(finger)` or pass `markers=finger` to either zoom animation. A group of fingers also works. Use `board.set_pattern(None)` to clear the pattern.
+
+**Shared theory objects.** Use ASCII or Unicode accidentals. Transposing returns a new object. Use a named interval when the target spelling matters.
+
+```python
+key = Key("C", "minor")
+key.relative                     # Key("Eb", "major")
+key.chord(2, seventh=True).notes # ("D", "F", "Ab", "C")
+Chord("C", "major7").invert(1).midi_notes()  # (64, 67, 71, 72)
+Interval("P5").above("Bb")       # "F"
+scale = Scale("A", "minor_pentatonic", box=1)
+scale.transpose(3).notes         # ("C", "Eb", "F", "G", "Bb")
+scale.degrees                    # ("1", "b3", "4", "5", "b7")
+tab = TabSystem.from_notes(scale.box_notes(), show_rhythm=False)
+staff = TrebleStaff(columns=5)
+staff.add(staff.notes_for(scale, octave=3))
+wheel = CircleOfFifths()
+wheel.sectors_for(scale).set_fill(BLUE_D)
+```
+
+`Scale.formulas` and `Chord.formulas` list the available names and degree formulas. Minor keys use natural minor for diatonic chords. Melodic minor uses the ascending form. `midi_notes(octave=4)` starts with the root in the specified octave before applying any inversion. `TabSystem.from_notes` defaults to quarter notes and accepts explicit `durations` in eighths that fill complete 4/4 bars.
 
 ## Reuse the motion in any scene
 
@@ -54,7 +132,7 @@ class Shapes(Scene):
 
 The default speed is `1.0`. Set `animation_speed` on any scene, or override it for one call with `self.play(..., speed=0.5)`. A two-second animation takes four seconds at half speed. Groups keep their internal timing proportions. Standalone `self.wait()` calls retain their duration. Existing audio files play at their original speed.
 
-Both pentatonic scenes use `animation_speed = 0.8` for a 40 BPM demonstration. Set it to `1.0` for 50 BPM. The lesson generates the plucks from the actual animation times and updates the tempo marking automatically.
+The pentatonic scenes use `animation_speed = 0.8` for a 40 BPM demonstration. Set it to `1.0` for 50 BPM. The lesson generates the plucks from the actual animation times and updates the tempo marking automatically.
 
 - `SweepIn` and `SweepOut` combine a curved path, scaling and opacity. Set `shift`, `scale` or `path_arc` to change the movement.
 - `ChangeCaption(old, new)` lifts the old text away and writes the new text in its chosen position.
@@ -179,7 +257,7 @@ Save this as `find_c.py` and run `uv run --locked python -m manim -ql find_c.py 
 
 Place and scale each diagram before making its markers. The returned markers are independent Manim objects, so you can animate them separately or add them to the diagram to move them together.
 
-The current scope is standard six-string tuning and individual quarter notes on a treble staff. Run the [music tests](tests/module/test_music.py) with `uv run --locked python -m pytest -q -o addopts= tests/module/test_music.py tests/module/test_clef_creature.py tests/module/test_tab_system.py tests/module/test_guitar_techniques.py tests/module/test_lighting_layers.py`.
+The current scope is standard six-string tuning and individual quarter notes on a treble staff. Run the [music tests](tests/module/test_music.py) with `uv run --locked python -m pytest -q -o addopts= tests/module/test_music.py tests/module/test_music_harmony.py tests/module/test_fret_zoom.py tests/module/test_clef_creature.py tests/module/test_tab_system.py tests/module/test_guitar_techniques.py tests/module/test_lighting_layers.py`.
 
 <details>
 <summary>Original Manim Community README, installation and licenses</summary>

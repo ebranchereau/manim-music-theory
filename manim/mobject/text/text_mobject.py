@@ -87,6 +87,21 @@ TEXT2SVG_ADJUSTMENT_FACTOR = 4.8
 __all__ = ["Text", "Paragraph", "MarkupText", "register_font"]
 
 
+@functools.cache
+def _load_bundled_fonts() -> None:
+    """Register bundled faces once, before Pango builds its first font map."""
+    folder = Path(__file__).with_name("fonts")
+    for path in sorted(folder.glob("*/*.[ot]tf")):
+        manimpango.register_font(str(path))
+
+
+def _pango_family(font: str, text: str) -> str:
+    """Supply the accidentals missing from CMU Serif without changing public font names."""
+    if font == DEFAULT_FONT and any(symbol in text for symbol in "♭♮♯"):
+        return f"{font},Manim Accidentals"
+    return font
+
+
 def remove_invisible_chars(mobject: VMobject) -> VMobject:
     """Function to remove unwanted invisible characters from some mobjects.
 
@@ -333,7 +348,7 @@ class Text(SVGMobject):
     text
         The text that needs to be created as a mobject.
     font
-        The font family to be used to render the text. This is either a system font or
+        The font family defaults to bundled CMU Serif. You can pass a system font or
         one loaded with `register_font()`. Note that font family names may be different
         across operating systems.
     warn_missing_font
@@ -442,6 +457,7 @@ class Text(SVGMobject):
     @staticmethod
     @functools.cache
     def font_list() -> list[str]:
+        _load_bundled_fonts()
         value: list[str] = manimpango.list_fonts()
         return value
 
@@ -453,7 +469,7 @@ class Text(SVGMobject):
         color: ParsableManimColor | None = None,
         font_size: float = DEFAULT_FONT_SIZE,
         line_spacing: float = -1,
-        font: str = "",
+        font: str = DEFAULT_FONT,
         slant: str = NORMAL,
         weight: str = NORMAL,
         t2c: dict[str, str] | None = None,
@@ -473,6 +489,7 @@ class Text(SVGMobject):
         **kwargs: Any,
     ):
         self.line_spacing = line_spacing
+        _load_bundled_fonts()
         if font and warn_missing_font:
             fonts_list = Text.font_list()
             # handle special case of sans/sans-serif
@@ -676,7 +693,11 @@ class Text(SVGMobject):
     def _text2hash(self, color: ParsableManimColor) -> str:
         """Generates ``sha256`` hash for file name."""
         settings = (
-            "PANGO" + self.font + self.slant + self.weight + str(color)
+            "PANGO"
+            + _pango_family(self.font, self.text)
+            + self.slant
+            + self.weight
+            + str(color)
         )  # to differentiate Text and CairoText
         settings += str(self.t2f) + str(self.t2s) + str(self.t2w) + str(self.t2c)
         settings += str(self.line_spacing) + str(self._font_size)
@@ -815,6 +836,7 @@ class Text(SVGMobject):
         for setting in settings:
             if setting.line_num == -1:
                 setting.line_num = line_num
+            setting.font = _pango_family(setting.font, self.text)
 
         return settings
 
@@ -980,7 +1002,7 @@ class MarkupText(SVGMobject):
     line_spacing
         Line spacing.
     font
-        Global font setting for the entire text. Local overrides are possible.
+        Defaults to bundled CMU Serif. Local overrides are possible.
     slant
         Global slant setting, e.g. `NORMAL` or `ITALIC`. Local overrides are possible.
     weight
@@ -1158,6 +1180,7 @@ class MarkupText(SVGMobject):
     @staticmethod
     @functools.cache
     def font_list() -> list[str]:
+        _load_bundled_fonts()
         value: list[str] = manimpango.list_fonts()
         return value
 
@@ -1169,7 +1192,7 @@ class MarkupText(SVGMobject):
         color: ParsableManimColor | None = None,
         font_size: float = DEFAULT_FONT_SIZE,
         line_spacing: float = -1,
-        font: str = "",
+        font: str = DEFAULT_FONT,
         slant: str = NORMAL,
         weight: str = NORMAL,
         justify: bool = False,
@@ -1184,6 +1207,7 @@ class MarkupText(SVGMobject):
     ):
         self.text = text
         self.line_spacing: float = line_spacing
+        _load_bundled_fonts()
         if font and warn_missing_font:
             fonts_list = Text.font_list()
             # handle special case of sans/sans-serif
@@ -1335,7 +1359,7 @@ class MarkupText(SVGMobject):
         """Generates ``sha256`` hash for file name."""
         settings = (
             "MARKUPPANGO"
-            + self.font
+            + _pango_family(self.font, self.text)
             + self.slant
             + self.weight
             + ManimColor(color).to_hex().lower()
@@ -1372,7 +1396,7 @@ class MarkupText(SVGMobject):
             logger.debug(f"Setting Text {self.text}")
             svg_file = MarkupUtils.text2svg(
                 final_text,
-                self.font,
+                _pango_family(self.font, self.text),
                 self.slant,
                 self.weight,
                 size,

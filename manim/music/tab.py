@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from itertools import accumulate, pairwise
 from typing import Any
 
@@ -137,7 +138,7 @@ class TabSystem(Tablature):
                     stroke_width=2,
                 )
             )
-            number = Text(str(first_measure + i), font="Serif", slant=ITALIC, color=ink)
+            number = Text(str(first_measure + i), slant=ITALIC, color=ink)
             self.measure_numbers.add(
                 number.scale_to_fit_height(0.7 * spacing).move_to(
                     origin + 3.17 * spacing * UP
@@ -154,6 +155,23 @@ class TabSystem(Tablature):
         self.masks = VGroup()
         self.numbers = VGroup()
         self.add(self.rhythm, self.masks, self.numbers)
+
+    @classmethod
+    def from_notes(
+        cls,
+        notes: Sequence[GuitarNote],
+        *,
+        durations: Sequence[int] | None = None,
+        **kwargs: Any,
+    ) -> TabSystem:
+        """Engrave consecutive positions, e.g. scale.box_notes(), as a measured line."""
+        lengths = [2] * len(notes) if durations is None else list(durations)
+        if len(lengths) != len(notes):
+            raise ValueError("Provide one duration per guitar note")
+        tab = cls(lengths, **kwargs)
+        for column, note in enumerate(notes):
+            tab.add_fret(note, column)
+        return tab
 
     def set_rhythm_visible(self, visible: bool) -> TabSystem:
         """Show or hide only the rhythm marks, keeping their layout space."""

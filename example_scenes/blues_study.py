@@ -134,10 +134,10 @@ def soundtrack():
 
 
 def text(words, size=28, color=WHITE):
-    return Text(words, font="Serif", font_size=size, color=color)
+    return Text(words, font_size=size, color=color)
 
 
-def tempo_mark(tempo, *, font="Serif"):
+def tempo_mark(tempo, *, font=DEFAULT_FONT):
     head = Ellipse(
         width=0.16, height=0.113, fill_opacity=1, color=WHITE, stroke_width=0
     ).rotate(0.38)
@@ -158,7 +158,7 @@ def legato(start, end, letter, tab):
     arc.add_cubic_bezier_curve_to(
         q + gap * (0.46 * LEFT + 0.41 * UP), p + gap * (0.46 * RIGHT + 0.41 * UP), p
     )
-    mark = Text(letter, font="Serif", slant=ITALIC, color=tab.ink)
+    mark = Text(letter, slant=ITALIC, color=tab.ink)
     mark.scale_to_fit_height(gap * 0.7).next_to(arc, UP, buff=0.02)
     mark.set_stroke(tab.background, width=5, background=True)
     return VGroup(arc, mark)
@@ -187,9 +187,7 @@ def bend_mark(start, tab, stop):
             .rotate(angle)
             .move_to(point)
         )
-    word = Text("full", font="Serif", weight=BOLD, color=tab.ink).scale_to_fit_height(
-        0.76 * gap
-    )
+    word = Text("full", weight=BOLD, color=tab.ink).scale_to_fit_height(0.76 * gap)
     return VGroup(path, word.next_to(crest, UP, buff=0.10))
 
 
@@ -257,7 +255,7 @@ def tab_page(events, first_measure=1, header=True, *, show_rhythm=True):
 
 
 def section_title(name, tempo=None):
-    caption = Text(name, font="Serif", weight=BOLD, font_size=30, color=WHITE)
+    caption = Text(name, weight=BOLD, font_size=30, color=WHITE)
     group = VGroup(caption)
     if tempo is not None:
         group.add(tempo_mark(tempo).next_to(caption, RIGHT, buff=0.35))
@@ -294,9 +292,7 @@ class BluesStudy(Scene):
             if np.isclose(dot.get_y(), board.wood.get_y()):
                 dot.shift(2 * board.string_step())
         board.numbers.set_color(palette.MUTED)
-        title = Text(
-            "A minor pentatonic", font="Serif", weight=BOLD, font_size=35, color=WHITE
-        )
+        title = Text("A minor pentatonic", weight=BOLD, font_size=35, color=WHITE)
         title.to_edge(LEFT, buff=0.6).set_y(3.54)
         host = ClefCreature(height=0.84).move_to([0, -0.52, 0])
         host.look_at(board)
@@ -439,13 +435,10 @@ class StudyTab(Scene):
 
     def construct(self):
         self.camera.background_color = BLACK
-        title = Text(
-            "A minor pentatonic", font="Serif", weight=BOLD, font_size=38, color=WHITE
-        )
+        title = Text("A minor pentatonic", weight=BOLD, font_size=38, color=WHITE)
         title.to_edge(LEFT, buff=0.6).set_y(3.43)
         tuning = Text(
             "Tuning: E A D G B E    ·    Capo: None",
-            font="Sans",
             font_size=20,
             color=GRAY_A,
         )

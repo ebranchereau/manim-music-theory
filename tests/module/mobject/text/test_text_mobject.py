@@ -2,8 +2,33 @@ from __future__ import annotations
 
 import pytest
 
-from manim import RED, WHITE
+from manim import BOLD, DEFAULT_FONT, NORMAL, RED, WHITE, Paragraph
 from manim.mobject.text.text_mobject import MarkupText, Text
+
+
+def test_bundled_font_is_the_default_for_plain_and_rich_text():
+    assert DEFAULT_FONT == "CMU Serif"
+    assert DEFAULT_FONT in Text.font_list()
+    assert DEFAULT_FONT in MarkupText.font_list()
+    assert Text("Chord").font == DEFAULT_FONT
+    assert Paragraph("A minor", "Pentatonic").lines_text.font == DEFAULT_FONT
+    assert MarkupText("<b>Root</b>").font == DEFAULT_FONT
+    assert "Bebas Neue" in Text.font_list()
+    assert Text("Custom", font="Bebas Neue").font == "Bebas Neue"
+
+
+@pytest.mark.parametrize("weight", [NORMAL, BOLD])
+@pytest.mark.parametrize("text_type", [Text, MarkupText])
+def test_accidentals_use_the_bundled_companion_face(weight, text_type):
+    assert "Manim Accidentals" in Text.font_list()
+    text = text_type("B♭F♯C♮", weight=weight)
+    signs = Text("♭♯♮", font="Manim Accidentals", weight=weight)
+    assert text.font == DEFAULT_FONT
+    assert len(text) == 6
+    for letter, glyph, expected in zip(text[::2], text[1::2], signs, strict=True):
+        assert glyph.height == pytest.approx(letter.height, rel=0.1)
+        assert glyph.width == pytest.approx(expected.width, abs=0.002)
+        assert glyph.height == pytest.approx(expected.height, abs=0.002)
 
 
 def test_font_size():

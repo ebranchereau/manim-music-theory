@@ -82,6 +82,17 @@ def test_staff_handles_ledger_lines_and_accidental_spelling():
     assert flat[-2].get_y() - sharp[-2].get_y() == pytest.approx(staff.spacing / 2)
 
 
+@pytest.mark.parametrize(
+    ("midi", "name"), [(70, "Bb"), (66, "F#"), (62, "Ebb"), (67, "F##")]
+)
+def test_accidental_clearance_is_independent_of_sign_width(midi, name):
+    staff = TrebleStaff().scale(1.4)
+    head, sign = staff.note(midi, 0, spelling=name)[-2:]
+    # Include Bézier handles in the bounds, just as VMobject.width does.
+    clearance = head.get_all_points()[:, 0].min() - sign.get_all_points()[:, 0].max()
+    assert clearance == pytest.approx(0.25 * staff.spacing)
+
+
 def test_notation_rejects_invalid_columns_and_pitches():
     staff = TrebleStaff(columns=2)
     for column in (-1, 2):
@@ -142,3 +153,21 @@ def test_fretboard_window_uses_absolute_fret_numbers():
             board.position(GuitarNote(1, fret))
     with pytest.raises(ValueError, match="First fret"):
         Fretboard(first_fret=0)
+
+
+def test_music_uses_the_scene_text_default():
+    from manim import DEFAULT_FONT, TabSystem
+
+    fretboard = Fretboard()
+    tab = TabSystem([4, 4])
+    note = GuitarNote(6, 5)
+    for label in (
+        fretboard.numbers[0],
+        fretboard.labels[0],
+        fretboard.marker(note)[1],
+        CircleOfFifths().label("A"),
+        tab.letters[0],
+        tab.measure_numbers[0],
+        tab.add_fret(note, 0),
+    ):
+        assert label.font == DEFAULT_FONT

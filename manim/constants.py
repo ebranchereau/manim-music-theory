@@ -67,6 +67,7 @@ __all__ = [
     "DEFAULT_LIGHT_POSITION",
     "DEFAULT_LIGHT_INTENSITY",
     "DEFAULT_AMBIENT_LIGHT",
+    "DEFAULT_FONT",
     "DEFAULT_FONT_SIZE",
     "SCALE_FACTOR_PER_FONT_POINT",
     "PI",
@@ -201,6 +202,8 @@ DEFAULT_LIGHT_INTENSITY = np.pi * float(DEFAULT_LIGHT_POSITION @ DEFAULT_LIGHT_P
 #: The intensity of the white light that reaches every surface
 #: (:attr:`.Scene.ambient_light`).
 DEFAULT_AMBIENT_LIGHT = 0.25
+#: Default Pango family bundled with this fork.
+DEFAULT_FONT = "CMU Serif"
 DEFAULT_FONT_SIZE = 48
 SCALE_FACTOR_PER_FONT_POINT = 1 / 960
 

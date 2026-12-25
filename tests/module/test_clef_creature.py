@@ -70,6 +70,34 @@ def test_tail_moves_independently():
     np.testing.assert_allclose(clef.tail.get_all_points(), tail, atol=1e-8)
 
 
+def test_tail_tip_tapers_and_retraces_the_outline():
+    clef = ClefCreature().stretch(1.13, 0).rotate(0.15).shift(UP)
+    outline, tip = clef.tail
+    assert tip.get_fill_opacity() == 0
+    lift = clef.raise_tail()
+    lift.begin()
+    poses = []
+    times = np.linspace(0, 1, 61)
+    for t in times:
+        lift.interpolate(t)
+        assert outline.is_closed()
+        np.testing.assert_allclose(tip.get_center(), outline.get_start(), atol=1e-8)
+        poses.append(outline.points.copy())
+    lift.finish()
+
+    # The first and last curves meet at the tip. Their other ends span its width.
+    widths = [np.linalg.norm(p[3] - p[-4]) for p in poses]
+    assert widths[len(times) // 2] < 0.75 * widths[0]
+    assert widths[-1] < 0.75 * widths[0]
+
+    lower = clef.lower_tail()
+    lower.begin()
+    for t, pose in zip(times, reversed(poses), strict=True):
+        lower.interpolate(t)
+        np.testing.assert_allclose(outline.points, pose, atol=1e-8)
+    lower.finish()
+
+
 def test_public_gestures_and_shortcuts():
     from manim import Animation, ClefBlink, LowerTail, RaiseTail, ScratchHead, linear
 

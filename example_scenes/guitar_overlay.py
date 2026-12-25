@@ -57,13 +57,13 @@ class GuitarOverlay(Scene):
         return board
 
     def heading(self, board, title, detail, notes):
-        name = Text(title, font="Serif", font_size=34, color=self.ink)
+        name = Text(title, font_size=34, color=self.ink)
         left = VGroup(name)
         if detail:
-            left.add(Text(detail, font="Serif", font_size=28, color=self.accent))
+            left.add(Text(detail, font_size=28, color=self.accent))
             left.arrange(RIGHT, buff=0.36)
         left.set_y(-0.77).align_to(board, LEFT)
-        right = Text(notes, font="Serif", font_size=28, color=self.ink)
+        right = Text(notes, font_size=28, color=self.ink)
         right.set_y(-0.77).align_to(board, RIGHT)
         header = VGroup(left, right)
         if self.panel is None:
@@ -205,9 +205,7 @@ class TriadOverlay(GuitarOverlay):
             markers.set_z_index(2)
             outline = shape_outline(markers, color)
             reading = " ".join(marker.note.name for marker in markers)
-            caption = Text(
-                f"{inversion}  ·  {reading}", font="Serif", font_size=26, color=color
-            )
+            caption = Text(f"{inversion}  ·  {reading}", font_size=26, color=color)
             caption.move_to((header[0].get_right() + header[1].get_left()) / 2)
             self.play(
                 LaggedStart(*(GrowFromCenter(m) for m in markers), lag_ratio=0.55),

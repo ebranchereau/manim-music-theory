@@ -12,6 +12,7 @@ from manim.mobject.text.text_mobject import Text
 from manim.mobject.types.vectorized_mobject import VGroup
 from manim.utils.color import ParsableManimColor
 
+from .harmony import Chord, Key, Scale
 from .palette import BOARD, PAPER
 from .theory import _pitch_class
 
@@ -47,22 +48,28 @@ class CircleOfFifths(VGroup):
                 angle=0.98 * step,
                 color=fill_color,
             )
-            text = Text(key, font="Sans", weight=BOLD, color=label_color)
+            text = Text(key, weight=BOLD, color=label_color)
             text.scale_to_fit_height(0.13 * radius)
             text.move_to(0.83 * radius * np.array([np.cos(angle), np.sin(angle), 0]))
             self.sectors.add(sector)
             self.labels.add(text)
         super().__init__(self.sectors, self.labels, **kwargs)
+        # Animating a subset of wedges can bring it to the front of a scene.
+        self.labels.set_z_index(self.z_index + 1)
 
     @staticmethod
-    def _index(key: str | int) -> int:
+    def _index(key: str | int | Key) -> int:
         # Multiplication by seven is its own inverse modulo twelve.
-        return (_pitch_class(key) * 7) % 12
+        return (_pitch_class(key.root if isinstance(key, Key) else key) * 7) % 12
 
-    def sector(self, key: str | int) -> AnnularSector:
+    def sector(self, key: str | int | Key) -> AnnularSector:
         """Return the wedge behind a key."""
         return self.sectors[self._index(key)]
 
-    def label(self, key: str | int) -> Text:
+    def label(self, key: str | int | Key) -> Text:
         """Return the text on a key's wedge."""
         return self.labels[self._index(key)]
+
+    def sectors_for(self, pattern: Scale | Chord) -> VGroup:
+        """Reference the original wedges in scale or chord order for animation."""
+        return VGroup(*(self.sector(n) for n in pattern.notes))

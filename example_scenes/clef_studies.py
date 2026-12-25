@@ -140,9 +140,7 @@ class ClefStudies(Scene):
     def construct(self):
         for i, pose in enumerate(POSES):
             anchor = (i - 1.5) * 3.42 * RIGHT
-            label = Text(
-                "ABCD"[i], font="Sans", weight=BOLD, font_size=26, color=palette.MUTED
-            )
+            label = Text("ABCD"[i], weight=BOLD, font_size=26, color=palette.MUTED)
             self.add(label.move_to(anchor + 3.68 * UP))
             for raised in (False, True):
                 clef = study(pose, raised).scale(0.62, about_point=0 * UP)
@@ -199,9 +197,7 @@ class LoopOptions(Scene):
             at = (i - 1.5) * 3.47 * RIGHT
             self.add(clef.scale(1.10, about_point=ORIGIN).shift(at + 0.42 * DOWN))
             self.add(
-                Text(name, font="Sans", font_size=28, color=palette.MUTED).move_to(
-                    at + 3.18 * UP
-                )
+                Text(name, font_size=28, color=palette.MUTED).move_to(at + 3.18 * UP)
             )
 
 

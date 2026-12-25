@@ -1,10 +1,9 @@
 """A short, playable scale lesson.
 
 python -m manim -qh example_scenes/a_minor.py AMinorPentatonic
-python -m manim -qh example_scenes/a_minor.py CMUPentatonic
+python -m manim -qh example_scenes/a_minor.py BebasPentatonic
 """
 
-from contextlib import ExitStack
 from pathlib import Path
 
 import numpy as np
@@ -16,11 +15,7 @@ from manim import *
 from manim.music import palette as p
 
 # The first box in standard tuning, from low E to high E.
-BOX = tuple(
-    GuitarNote(string, fret)
-    for string, upper in zip(range(6, 0, -1), (8, 7, 7, 7, 8, 8), strict=True)
-    for fret in (5, upper)
-)
+BOX = Scale("A", "minor_pentatonic", box=1).box_notes()
 OCTAVE = BOX[:6]
 MINOR = (BOX[0], GuitarNote(6, 7), *BOX[1:4], GuitarNote(5, 8), BOX[4])
 TEMPO = 50
@@ -103,17 +98,7 @@ class AMinorPentatonic(Scene):
 
     lighting = False
     animation_speed = 0.8
-    font = "Bebas Neue"
-    # Load both before Pango first resolves a font. The font map can be
-    # cached across scenes when both variants render in the same process.
-    font_files = ("bebas/BebasNeue-Regular.ttf", "cmu/cmunrm.otf", "cmu/cmunti.otf")
-
-    def construct(self):
-        fonts = Path(__file__).with_name("assets") / "fonts"
-        with ExitStack() as stack:
-            for file in self.font_files:
-                stack.enter_context(register_font(fonts / file))
-            self.lesson()
+    font = DEFAULT_FONT
 
     def caption(self, words, size=32, color=p.PAPER, italic=False):
         condensed = self.font == "Bebas Neue"
@@ -129,7 +114,7 @@ class AMinorPentatonic(Scene):
             slant=ITALIC if italic and not condensed else NORMAL,
         )
 
-    def lesson(self):
+    def construct(self):
         self.camera.background_color = BLACK
         self.attacks = []
         board = neck(self.caption)
@@ -548,6 +533,10 @@ class AMinorPentatonic(Scene):
 
 
 class CMUPentatonic(AMinorPentatonic):
-    """The same animation with Computer Modern Unicode text."""
+    """Keep the original scene name available for existing render commands."""
 
-    font = "CMU Serif"
+
+class BebasPentatonic(AMinorPentatonic):
+    """Optional condensed display lettering for comparison."""
+
+    font = "Bebas Neue"

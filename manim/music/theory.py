@@ -17,15 +17,23 @@ def _midi_class(midi: int) -> int:
     return midi % 12
 
 
+def _pitch_name(key: str) -> str:
+    if isinstance(key, str):
+        name = key.capitalize().replace("♯", "#").replace("♭", "b")
+        if (
+            name
+            and name[0] in "CDEFGAB"
+            and (set(name[1:]) <= {"#"} or set(name[1:]) <= {"b"})
+        ):
+            return name
+    raise ValueError(f"Unknown pitch name {key!r}")
+
+
 def _pitch_class(key: str | int) -> int:
     if not isinstance(key, str):
         return _midi_class(key)
-    name = key.capitalize().replace("♯", "#").replace("♭", "b")
-    if name in _FLATS:
-        return _FLATS.index(name)
-    if name in _SHARPS:
-        return _SHARPS.index(name)
-    raise ValueError(f"Unknown pitch name {key!r}")
+    name = _pitch_name(key)
+    return (_SHARPS.index(name[0]) + name.count("#") - name.count("b")) % 12
 
 
 def pitch_name(midi: int, *, flats: bool = False) -> str:

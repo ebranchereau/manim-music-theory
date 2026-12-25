@@ -17,8 +17,9 @@ from manim.mobject.types.vectorized_mobject import VGroup
 from manim.typing import Point3D
 from manim.utils.color import ParsableManimColor
 
+from .harmony import Chord, Scale
 from .palette import MUTED, PAPER
-from .theory import GuitarNote, pitch_name
+from .theory import GuitarNote, _pitch_class, _pitch_name, pitch_name
 
 _INK = PAPER
 _RULE = MUTED
@@ -98,9 +99,9 @@ class Tablature(_Staff):
         super().__init__(6, columns, length, spacing, line_color, **kwargs)
         self.background = config.background_color if background is None else background
         self.letters = VGroup(
-            Text(
-                letter, font="Sans", weight=BOLD, color=label_color
-            ).scale_to_fit_height(spacing * 1.18)
+            Text(letter, weight=BOLD, color=label_color).scale_to_fit_height(
+                spacing * 1.18
+            )
             for letter in "TAB"
         ).arrange(DOWN, buff=spacing * 0.3)
         self.add(
@@ -115,7 +116,7 @@ class Tablature(_Staff):
         """Make a fret number on the given string."""
         line = self.lines[note.string - 1]
         center = line.point_from_proportion(self._fraction(column))
-        number = Text(str(note.fret), font="Sans", weight=BOLD, color=color)
+        number = Text(str(note.fret), weight=BOLD, color=color)
         number.scale_to_fit_height(0.86 * self.spacing)
         number.set_stroke(color=self.background, width=6, background=True)
         return number.move_to(center).rotate(line.get_angle(), about_point=center)
@@ -172,14 +173,22 @@ class TrebleStaff(_Staff):
         column: int,
         *,
         flats: bool = False,
+        spelling: str | None = None,
         color: ParsableManimColor = _INK,
     ) -> VGroup:
         """Make a quarter note with any required accidental and ledger lines."""
         if isinstance(midi, GuitarNote):
             midi = midi.midi + 12
         name = pitch_name(midi, flats=flats)
+        if spelling is not None:
+            name = _pitch_name(spelling)
+            if _pitch_class(name) != midi % 12:
+                raise ValueError("Spelling does not match the pitch")
+            flats = "b" in name
+        # The written letter determines the octave even for B# and Cb.
+        natural = midi - name.count("#") + name.count("b")
         # Half-spaces relative to B4, the middle line.
-        steps = (midi // 12 - 5) * 7 + "CDEFGAB".index(name[0]) - 6
+        steps = (natural // 12 - 5) * 7 + "CDEFGAB".index(name[0]) - 6
         gap = self.spacing
         middle = self.position(column)
         center = middle + steps * gap / 2 * UP
@@ -206,12 +215,32 @@ class TrebleStaff(_Staff):
             start, start + direction * 3.4 * gap * UP, color=color, stroke_width=2.7
         )
         result.add(stem, head)
-        if len(name) == 2:
-            accidental = Text("♭" if flats else "♯", font="Sans", color=color)
+        if len(name) > 1:
+            accidental = Text(("♭" if flats else "♯") * (len(name) - 1), color=color)
             accidental.scale_to_fit_height(2.5 * gap)
+            # Keep the same clearance for narrow flats, sharps and doubled signs.
+            offset = head.width / 2 + 0.25 * gap + accidental.width / 2
             result.add(
                 accidental.move_to(
-                    center + gap * 1.45 * LEFT + (0.45 * gap if flats else 0) * UP
+                    center + offset * LEFT + (0.45 * gap if flats else 0) * UP
                 )
             )
         return result.rotate(self.lines[0].get_angle(), about_point=middle)
+
+    def notes_for(
+        self,
+        pattern: Scale | Chord,
+        *,
+        octave: int = 4,
+        column: int = 0,
+        color: ParsableManimColor = _INK,
+    ) -> VGroup:
+        """Write ascending notes in successive columns, preserving diatonic spelling."""
+        return VGroup(
+            *(
+                self.note(midi, column + i, spelling=name, color=color)
+                for i, (midi, name) in enumerate(
+                    zip(pattern.midi_notes(octave), pattern.notes, strict=True)
+                )
+            )
+        )
