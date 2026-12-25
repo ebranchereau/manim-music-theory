@@ -31,6 +31,7 @@ from .harmony import Chord, Scale
 from .link import MusicLink
 from .listening import BeatEnvelope, PhaseDial, PitchMeter
 from .palette import BRASS, SLATE, STAGE
+from .production import AnimatedSubtitles, Narration
 from .progression import ChordProgression, VoiceLeading
 from .rhythm import RhythmTab, ScrollTab
 from .tab import TabSystem
@@ -184,6 +185,59 @@ class MusicScene(Scene):
             * _positive(beats, "Beats")
             / (_positive(self.bpm, "BPM") * self._speed(speed))
         )
+
+    def narrate(
+        self,
+        narration: Narration,
+        *animations: Any,
+        music: MusicTimeline | None = None,
+        show_subtitles: bool = True,
+        export_subtitles: bool = True,
+        subtitle_config: dict[str, Any] | None = None,
+        **performance: Any,
+    ) -> None:
+        """Fit one play and optional MusicTimeline to a recorded or scripted clock.
+
+        Generated instruments, beat cues and linked views follow the narration.
+        Recordings keep their natural speed. Pass other perform options as usual.
+        """
+        if "speed" in performance:
+            raise ValueError(
+                "Narration sets playback speed. Set speed in Narration.from_beats instead."
+            )
+        if music is None and performance:
+            raise ValueError("Pass music to use performance arguments")
+        if show_subtitles:
+            animations = (
+                *animations,
+                AnimatedSubtitles(narration, **(subtitle_config or {})),
+            )
+        if export_subtitles:
+            for cue in narration.captions:
+                self.add_subcaption(
+                    cue.text, duration=cue.end - cue.start, offset=cue.start
+                )
+        voice = narration.voice
+        if music is not None:
+            tracks = tuple(performance.pop("tracks", ()))
+            if voice is not None:
+                tracks += (voice,)
+            self.perform(
+                music,
+                *animations,
+                speed=music.duration / narration.duration,
+                tracks=tracks,
+                **performance,
+            )
+        else:
+            if voice is not None:
+                self.add_sound(
+                    str(voice.path), gain=voice.gain, gain_to_background=voice.duck
+                )
+            if animations:
+                self.play(*animations, run_time=narration.duration, speed=1)
+            else:
+                self.wait(narration.duration)
 
     def perform(
         self,

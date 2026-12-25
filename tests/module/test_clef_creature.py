@@ -3,7 +3,17 @@
 import numpy as np
 import pytest
 
-from manim import RIGHT, UP
+from manim import (
+    RIGHT,
+    UP,
+    Create,
+    DrawClef,
+    EraseClef,
+    LaggedStart,
+    MusicScene,
+    Uncreate,
+    linear,
+)
 from manim.music import ClefCreature
 
 
@@ -140,3 +150,71 @@ def test_face_stays_above_moving_curl():
     clef = ClefCreature(z_index=3)
     assert clef.eyes[0][0].z_index > clef.curl.z_index
     assert clef.mouth.z_index > clef.curl.z_index
+
+
+def test_create_traces_closed_strokes_and_preserves_pose():
+    host = ClefCreature(mood="surprised").stretch(1.2, 0).rotate(0.35).shift(UP)
+    host.look_at(4 * RIGHT).fix_in_frame()
+    pose = host.get_all_points().copy()
+    draw = Create(host, rate_func=linear)
+    assert isinstance(draw, DrawClef)
+    draw.begin()
+    assert not host.curl.has_points()
+    assert not host.tail[0].has_points()
+    assert host.eyes[0][0].get_fill_opacity() == 0
+    assert all(mark.is_fixed_in_frame for mark in draw.marks)
+    for t in np.linspace(0.01, 1, 100):
+        draw.interpolate(t)
+        assert host.curl.is_closed()
+        if t < 0.6:
+            assert not host.tail[0].has_points()
+        if t > 0.75:
+            assert host.tail[0].is_closed()
+    draw.finish()
+    np.testing.assert_allclose(host.get_all_points(), pose, atol=1e-10)
+
+
+def test_erase_retraces_draw_even_when_seeking():
+    a = ClefCreature(mood="curious")
+    b = a.copy()
+    opts = {"highlight": None, "face_start": 0.46, "eye_lag": 0.23, "tip": 0.4}
+    draw, erase = a.appear(**opts), Uncreate(b, **opts)
+    assert isinstance(erase, EraseClef)
+    draw.begin()
+    erase.begin()
+    assert len(a) == len(b) == len(draw.starting_mobject)
+    for t in [0.87, 0.12, 0.004, 0.63, 0.78, 0, 1]:
+        draw.interpolate(t)
+        erase.interpolate(1 - t)
+        np.testing.assert_allclose(a.get_all_points(), b.get_all_points(), atol=1e-9)
+        assert a.curl.get_fill_opacity() == pytest.approx(b.curl.get_fill_opacity())
+    draw.finish()
+    erase.finish()
+    assert not b.curl.has_points()
+    assert not b.tail[0].has_points()
+
+
+def test_clef_returns_after_erase_with_gestures_and_opacity_intact(dry_run):
+    scene = MusicScene()
+    host = ClefCreature().look_at(RIGHT).shift(UP)
+    viewer = ClefCreature(height=2).shift(4 * RIGHT)
+    host.curl.set_fill(opacity=0.65)
+    before = host.get_all_points().copy()
+    scene.play(LaggedStart(host.appear(), viewer.appear(), lag_ratio=0.17))
+    scene.play(host.scratch_head(), viewer.wave())
+    scene.play(LaggedStart(viewer.disappear(), host.disappear(), lag_ratio=0.15))
+    assert host not in scene.get_mobject_family_members()
+    assert viewer not in scene.get_mobject_family_members()
+    np.testing.assert_allclose(host.get_all_points(), before, atol=1e-8)
+    assert host.curl.get_fill_opacity() == pytest.approx(0.65)
+    scene.play(Create(host, trail=0))
+    assert host in scene.get_mobject_family_members()
+    np.testing.assert_allclose(host.get_all_points(), before, atol=1e-8)
+
+
+@pytest.mark.parametrize(
+    "option", ["tip", "trail", "highlight_opacity", "face_start", "eye_lag"]
+)
+def test_clef_stroke_rejects_invalid_fractions(option):
+    with pytest.raises(ValueError):
+        ClefCreature().appear(**{option: 1.5})

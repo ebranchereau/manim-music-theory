@@ -27,6 +27,21 @@ def _positive(value: float, name: str) -> float:
     return value
 
 
+def _timed_cue(animation, before: float, end: float, duration: float) -> Succession:
+    """Pad an independent animation to the length of a performance in seconds."""
+    if not 0 <= before < end <= duration:
+        raise ValueError("Cue must fit inside the performance")
+    after = duration - end
+    action = copy(prepare_animation(animation))
+    action.set_run_time(end - before)
+    parts = [action]
+    if before > 0:
+        parts.insert(0, Wait(before))
+    if after > 0:
+        parts.append(Wait(after))
+    return Succession(*parts)
+
+
 @dataclass(frozen=True)
 class MusicEvent:
     """One guitar position, sounding MIDI note, or rest (None), in beats."""
@@ -281,16 +296,9 @@ class MusicTimeline:
         end = start + _positive(beats, "Cue duration")
         if not 0 <= start < end <= self.beats:
             raise ValueError("Cue must fit inside the timeline")
-        before = self.seconds_at(start)
-        after = self.duration - self.seconds_at(end)
-        action = copy(prepare_animation(animation))
-        action.set_run_time(self.seconds_at(end) - before)
-        parts = [action]
-        if before > 0:
-            parts.insert(0, Wait(before))
-        if after > 0:
-            parts.append(Wait(after))
-        return Succession(*parts)
+        return _timed_cue(
+            animation, self.seconds_at(start), self.seconds_at(end), self.duration
+        )
 
     def with_fingering(self, positions: Iterable[GuitarNote]) -> MusicTimeline:
         """Assign one position per sounding note, preserving rests, timing and velocity."""

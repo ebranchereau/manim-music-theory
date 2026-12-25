@@ -120,7 +120,7 @@ class PhaseFour(MusicScene):
             )
             for i in range(1, len(captions))
         ]
-        self.play(SweepIn(host), Write(title), FadeIn(clock, tempo), run_time=1.32)
+        self.play(host.appear(), Write(title), FadeIn(clock, tempo), run_time=1.32)
         self.play(DrawTab(tab), FadeIn(board, shift=0.18 * UP), run_time=1.8)
         self.play(host.blink(), Write(captions[0]), run_time=1.05)
         self.perform(
@@ -139,6 +139,6 @@ class PhaseFour(MusicScene):
             EraseTab(tab),
             FadeOut(board, clock, tempo, captions[-1]),
             Unwrite(title),
-            SweepOut(host),
+            host.disappear(),
             run_time=1.45,
         )

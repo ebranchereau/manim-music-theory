@@ -142,7 +142,7 @@ class DropDStudy(MusicScene):
                 ),
             ]
         )
-        self.play(SweepIn(host), Write(title), FadeIn(clock, tempo), run_time=1.25)
+        self.play(host.appear(), Write(title), FadeIn(clock, tempo), run_time=1.25)
         self.play(
             DrawTab(tab),
             FadeIn(board, shift=0.15 * UP),
@@ -180,6 +180,6 @@ class DropDStudy(MusicScene):
                 captions[-1],
             ),
             Unwrite(title),
-            SweepOut(host),
+            host.disappear(),
             run_time=1.5,
         )

@@ -38,7 +38,7 @@ class Overture(MusicScene):
                 _audio_path(render_audio(chord_audio(key.chord(1)), instrument="piano"))
             )
         )
-        self.play(SweepIn(host), Write(title), Create(rule), run_time=1.65)
+        self.play(host.appear(), Write(title), Create(rule), run_time=1.65)
         self.play(
             Write(question),
             LaggedStart(*(FadeIn(n, shift=UP * 0.2) for n in row), lag_ratio=0.15),
@@ -84,7 +84,7 @@ class Overture(MusicScene):
         )
         self.play(host.blink())
         self.play(
-            SweepOut(host),
+            host.disappear(),
             Unwrite(title),
             Uncreate(rule),
             FadeOut(answer, keep, shift=0.2 * DOWN),
@@ -320,7 +320,7 @@ class Coda(MusicScene):
         rule = Line(LEFT * 3.25, RIGHT * 3.25, color=p.BLUE, stroke_width=2).move_to(
             [1.36, 0, 0]
         )
-        self.play(SweepIn(host), Write(title), Create(rule), run_time=1.35)
+        self.play(host.appear(), Write(title), Create(rule), run_time=1.35)
         self.play(
             host.raise_tail(),
             LaggedStart(*(FadeIn(n, shift=UP * 0.2) for n in row), lag_ratio=0.16),
@@ -348,7 +348,7 @@ class Coda(MusicScene):
         )
         self.play(host.blink())
         self.play(
-            SweepOut(host),
+            host.disappear(),
             Unwrite(takeaway),
             Uncreate(rule),
             FadeOut(row[0], row[1], row[3], row[4]),
@@ -408,7 +408,7 @@ class OneFretUp(MusicScene):
             FadeIn(glow),
             FadeIn(wheel, scale=0.88),
             Write(title),
-            SweepIn(viewers),
+            LaggedStart(*(v.appear() for v in viewers), lag_ratio=0.15),
             run_time=1.55,
         )
         self.play(
@@ -453,7 +453,7 @@ class OneFretUp(MusicScene):
         self.wait(0.55)
         self.play(
             FadeOut(wheel, raised_name, equivalent, glow),
-            SweepOut(viewers),
+            LaggedStart(*(v.disappear() for v in viewers), lag_ratio=0.15),
             FadeOut(a, arrows, b),
             Unwrite(title),
             run_time=1.16,

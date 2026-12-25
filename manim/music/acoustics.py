@@ -22,6 +22,7 @@ from .audio import HarmonicTone
 from .palette import BLUE, BRASS, MUTED, PAPER, SLATE
 from .timing import MusicTimeline, _positive
 from .tuning import _cycles
+from .zoom import _Layer
 
 
 class _Trace(VGroup):
@@ -446,3 +447,68 @@ class FrequencySpectrum(_SampleView, _Trace):
                 ]
             )
         )
+
+
+class ScanWaveforms(Animation):
+    """Sweep across equal fractions of one or more sampled waveform windows."""
+
+    def __init__(
+        self,
+        *waves: AudioWaveform,
+        radius: float = 0.075,
+        color=PAPER,
+        fade_fraction: float = 0.07,
+        start: float = 0,
+        end: float = 1,
+        dot_config: dict | None = None,
+        **kwargs: Any,
+    ):
+        if (
+            not waves
+            or not 0 <= start <= 1
+            or not 0 <= end <= 1
+            or not 0 <= fade_fraction <= 0.5
+        ):
+            raise ValueError(
+                "Provide waveforms, endpoints in [0,1] and a fade of at most half the scan"
+            )
+        self.waves = waves
+        self.start, self.end = start, end
+        self.fade_fraction = fade_fraction
+        dots = VGroup(
+            *(
+                Dot(
+                    **{
+                        "color": color,
+                        "radius": _positive(radius, "Dot radius"),
+                        **(dot_config or {}),
+                    }
+                )
+                for _ in waves
+            )
+        )
+        kwargs.setdefault("remover", True)
+        kwargs.setdefault("rate_func", linear)
+        self.layers = [_Layer(dot) for dot in dots]
+        for layer in self.layers:
+            layer.reveal(0)
+        super().__init__(dots, **kwargs)
+
+    def interpolate_mobject(self, alpha):
+        t = float(np.clip(self.get_sub_alpha(alpha, 0, 1), 0, 1))
+        x = self.start + (self.end - self.start) * t
+        opacity = (
+            min(t / self.fade_fraction, (1 - t) / self.fade_fraction, 1)
+            if self.fade_fraction
+            else 1
+        )
+        for layer, wave in zip(self.layers, self.waves, strict=True):
+            # Each sampled segment has equal duration but a different arc length.
+            n = wave.trace.get_num_curves()
+            if n:
+                index = min(int(n * x), n - 1)
+                point = wave.trace.get_nth_curve_function(index)(n * x - index)
+                layer.mob.move_to(point)
+                layer.reveal(opacity)
+            else:
+                layer.reveal(0)

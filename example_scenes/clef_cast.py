@@ -8,6 +8,7 @@ from manim import (
     ClefBlink,
     ClefCreature,
     Ellipse,
+    FadeOut,
     GrowFromCenter,
     LaggedStart,
     Line,
@@ -32,7 +33,7 @@ class ClefCast(Scene):
         host.look_at(first.eyes)
         for viewer in cast[1:]:
             viewer.look_at(host.eyes.get_center())
-        self.add(*cast)
+        self.play(LaggedStart(*(c.appear() for c in cast), lag_ratio=0.17))
         gold = palette.BRASS
         note = VGroup(
             Ellipse(
@@ -70,6 +71,10 @@ class ClefCast(Scene):
         self.play(second.blink())
         self.play(*(c.animate.smile() for c in cast[1:]), run_time=0.4)
         self.wait(0.75)
+        self.play(
+            FadeOut(note),
+            LaggedStart(*(c.disappear() for c in reversed(cast)), lag_ratio=0.15),
+        )
 
 
 class ClefReaction(Scene):
@@ -85,3 +90,22 @@ class ClefReaction(Scene):
         self.wait(0.28)
         self.play(Transform(host, neutral), run_time=0.38)
         self.wait(0.35)
+
+
+class ClefEntrance(Scene):
+    """A transparent-ready entrance, glance and exit for a lesson."""
+
+    def construct(self):
+        host = ClefCreature(palette.CLEF, height=6.1).look_at(4 * RIGHT + UP)
+        self.wait(0.2)
+        self.play(host.appear(run_time=2.55))
+        self.wait(0.35)
+        self.play(
+            host.animate.look_at(4 * LEFT + 2 * UP).express("curious"), run_time=0.52
+        )
+        self.wait(0.25)
+        self.play(host.blink())
+        self.play(host.animate.look_at(4 * RIGHT + UP).smile(), run_time=0.48)
+        self.wait(0.55)
+        self.play(host.disappear(run_time=2.1))
+        self.wait(0.2)

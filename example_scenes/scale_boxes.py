@@ -38,7 +38,7 @@ class PentatonicBoxes(Scene):
         boxes = Text("Scale boxes", font_size=30, color=p.PAPER).next_to(
             digits, UP, buff=0.27
         )
-        self.play(SweepIn(host), Write(title), run_time=1.2)
+        self.play(host.appear(), Write(title), run_time=1.2)
         self.play(
             Write(notes),
             FadeIn(board, shift=0.18 * UP),
@@ -77,7 +77,7 @@ class PentatonicBoxes(Scene):
         self.wait(1.45)
         self.play(
             FadeOut(board, shift=0.18 * DOWN),
-            SweepOut(host),
+            host.disappear(),
             FadeOut(notes, digits, boxes),
             Unwrite(title),
             run_time=1.1,
@@ -164,7 +164,7 @@ class StagedFretZoom(Scene):
         heading = VGroup(title, notes).arrange(DOWN, buff=0.3)
         VGroup(host, heading).arrange(RIGHT, buff=0.5).move_to(2.38 * UP)
         self.play(
-            SweepIn(host),
+            host.appear(),
             Write(title),
             FadeIn(notes),
             FadeIn(board, shift=UP * 0.18),
@@ -177,5 +177,5 @@ class StagedFretZoom(Scene):
         self.play(StagedZoomFretboard(board, 8, 13, run_time=4.2))
         self.wait(0.85)
         self.play(
-            SweepOut(host), FadeOut(heading, board, shift=DOWN * 0.18), run_time=0.85
+            host.disappear(), FadeOut(heading, board, shift=DOWN * 0.18), run_time=0.85
         )

@@ -8,7 +8,8 @@ import numpy as np
 from scipy.interpolate import CubicSpline
 from svgelements import Path
 
-from manim.animation.animation import Animation
+from manim.animation.animation import Animation, override_animation
+from manim.animation.creation import Create, Uncreate
 from manim.constants import DOWN, LEFT, RIGHT, UP
 from manim.mobject.geometry.arc import CubicBezier, Dot, Ellipse
 from manim.mobject.mobject import Mobject
@@ -18,6 +19,8 @@ from manim.typing import Point3D
 from manim.utils.color import BLACK, WHITE, ParsableManimColor
 from manim.utils.rate_functions import linear, there_and_back
 
+from .bubbles import SpeechBubble, ThoughtBubble
+from .clef_stroke import DrawClef, EraseClef
 from .palette import CLEF
 
 # Each drawing starts at the free tip, passes through the same fixed back
@@ -177,7 +180,17 @@ class ClefCreature(VGroup):
     """
 
     def __init__(
-        self, color: ParsableManimColor = CLEF, height: float = 4, **kwargs: Any
+        self,
+        color: ParsableManimColor = CLEF,
+        height: float = 4,
+        *,
+        mood: str = "smile",
+        intensity: float = 1,
+        eye_color: ParsableManimColor = WHITE,
+        pupil_color: ParsableManimColor = BLACK,
+        mouth_color: ParsableManimColor = BLACK,
+        highlight_color: ParsableManimColor = WHITE,
+        **kwargs: Any,
     ) -> None:
         if height <= 0:
             raise ValueError("Height must be positive")
@@ -190,20 +203,20 @@ class ClefCreature(VGroup):
             white = Ellipse(
                 width=0.475,
                 height=0.52,
-                fill_color=WHITE,
+                fill_color=eye_color,
                 fill_opacity=1,
-                stroke_color=BLACK,
+                stroke_color=pupil_color,
                 stroke_width=0.35 * height,
             )
             pupil = VGroup(
-                Dot(radius=0.131, color=BLACK),
-                Dot(0.045 * UP - 0.047 * RIGHT, radius=0.038, color=WHITE),
+                Dot(radius=0.131, color=pupil_color),
+                Dot(0.045 * UP - 0.047 * RIGHT, radius=0.038, color=highlight_color),
             )
             self.eyes.add(
                 VGroup(white, pupil).shift((0.21 + 0.253 * side) * RIGHT + 1.63 * UP)
             )
         self.mouth = CubicBezier(
-            LEFT, DOWN, DOWN, RIGHT, color=BLACK, stroke_width=0.8 * height
+            LEFT, DOWN, DOWN, RIGHT, color=mouth_color, stroke_width=0.8 * height
         )
         # These points follow the same affine transforms as the drawing, even
         # while the eyes blink or the lower stroke moves.
@@ -216,7 +229,7 @@ class ClefCreature(VGroup):
         # A sub-animation can bring the curl to the front of the scene.
         self.eyes.set_z_index(self.z_index + 1)
         self.mouth.set_z_index(self.z_index + 1)
-        self.smile()
+        self.express(mood, intensity=intensity)
         self.center().scale_to_fit_height(height)
 
     def _frame(self) -> tuple[Point3D, Point3D, Point3D]:
@@ -244,11 +257,72 @@ class ClefCreature(VGroup):
         self.mouth.set_points(self._place(controls + [0.24, 1.235]))
         return self
 
+    def express(self, mood: str, *, intensity: float = 1) -> ClefCreature:
+        """Pose the face in the clef's local coordinates, retaining the current gaze."""
+        poses = {
+            "neutral": (1, 1, 0, 0),
+            "smile": (1, 1, -0.095, 0),
+            "puzzled": (1, 1, 0.078, -0.028),
+            "curious": (0.83, 1.14, -0.032, 0.049),
+            "focused": (0.74, 0.74, 0.015, 0),
+            "surprised": (1.13, 1.13, 0, 0),
+            "delighted": (0.84, 0.84, -0.16, 0.015),
+        }
+        if mood not in poses or not 0 <= intensity <= 1:
+            raise ValueError(
+                f"Choose a mood from {tuple(poses)} and intensity in [0,1]"
+            )
+        left, right, bend, tilt = poses[mood]
+        origin, x, y = self._frame()
+        for (white, pupil), side, opening in zip(
+            self.eyes, (-1, 1), (left, right), strict=True
+        ):
+            offset = pupil.get_center() - white.get_center()
+            height = 1 + (opening - 1) * intensity
+            points = Ellipse(width=0.475, height=0.52 * height).points
+            center = (
+                origin + (0.21 + 0.253 * side) * x + (1.63 + 0.12 * (height - 1)) * y
+            )
+            white.set_points(center + points[:, :2] @ np.array([x, y]))
+            pupil.move_to(center + offset)
+        self._expression(bend * intensity, tilt * intensity)
+        if mood == "surprised" and intensity:
+            oval = Ellipse(width=0.18, height=0.18 * intensity)
+            self.mouth.set_points(self._place(oval.points[:, :2] + [0.24, 1.19]))
+        return self
+
     def smile(self) -> ClefCreature:
-        return self._expression(-0.095, 0)
+        return self.express("smile")
 
     def puzzled(self) -> ClefCreature:
-        return self._expression(0.078, -0.028)
+        return self.express("puzzled")
+
+    def say(self, content, **kwargs) -> SpeechBubble:
+        """Make a dialogue bubble for this character."""
+        return SpeechBubble(self, content, **kwargs)
+
+    def think(self, content, **kwargs) -> ThoughtBubble:
+        """Make a thought bubble for this character."""
+        return ThoughtBubble(self, content, **kwargs)
+
+    def nod(self, run_time: float = 0.9, **kwargs) -> ClefGesture:
+        return ClefGesture(self, "nod", run_time=run_time, **kwargs)
+
+    def shake(self, run_time: float = 1, **kwargs) -> ClefGesture:
+        return ClefGesture(self, "shake", run_time=run_time, **kwargs)
+
+    def wave(self, run_time: float = 2, **kwargs) -> ClefWave:
+        return ClefWave(self, run_time=run_time, **kwargs)
+
+    @override_animation(Create)
+    def appear(self, run_time: float = 2.2, **kwargs: Any) -> DrawClef:
+        """Write the clef from the center of the curl to the end of the tail."""
+        return DrawClef(self, run_time=run_time, **kwargs)
+
+    @override_animation(Uncreate)
+    def disappear(self, run_time: float = 1.85, **kwargs: Any) -> EraseClef:
+        """Retrace the same curves in reverse."""
+        return EraseClef(self, run_time=run_time, **kwargs)
 
     def blink(self, run_time: float = 0.22, **kwargs: Any) -> ClefBlink:
         """Close and reopen the eyes."""
@@ -364,3 +438,89 @@ class LowerTail(RaiseTail):
 
     def interpolate_mobject(self, alpha: float) -> None:
         super().interpolate_mobject(1 - alpha)
+
+
+class ClefGesture(Animation):
+    """Nod or shake from the base, then return to the exact starting pose."""
+
+    def __init__(
+        self,
+        clef: ClefCreature,
+        gesture: str,
+        *,
+        cycles: int = 2,
+        amount: float = 0.08,
+        **kwargs,
+    ):
+        if (
+            gesture not in ("nod", "shake")
+            or type(cycles) is not int
+            or cycles < 1
+            or not 0 <= amount < 1
+        ):
+            raise ValueError(
+                "Choose nod or shake, positive cycles and an amount in [0,1)"
+            )
+        self.gesture, self.cycles, self.amount = gesture, cycles, amount
+        kwargs.setdefault("rate_func", linear)
+        super().__init__(clef, **kwargs)
+
+    def interpolate_mobject(self, alpha):
+        t = self.get_sub_alpha(alpha, 0, 1)
+        origin, x, y = self.starting_mobject._frame()
+        axis = np.linalg.pinv(np.array([x, y]))[:, 1]
+        phase = 2 * np.pi * self.cycles * t
+        if self.gesture == "nod":
+            shift = -y * (1 - np.cos(phase)) * 0.5
+        else:
+            shift = x * np.sin(phase) * np.sin(np.pi * t)
+        for part, base in zip(
+            self.mobject.family_members_with_points(),
+            self.starting_mobject.family_members_with_points(),
+            strict=True,
+        ):
+            weight = (base.points - origin) @ axis + 2.6
+            part.set_points(base.points + self.amount * weight[:, None] * shift)
+
+
+class ClefWave(RaiseTail):
+    """Unroll the tail partway and flex its free end to wave."""
+
+    def __init__(
+        self,
+        clef: ClefCreature,
+        *,
+        waves: int = 2,
+        amplitude: float = 0.44,
+        reach: float = 0.29,
+        run_time: float = 2,
+        **kwargs,
+    ):
+        if (
+            type(waves) is not int
+            or waves < 1
+            or not 0 <= amplitude <= 1
+            or not 0 < reach < 0.5
+        ):
+            raise ValueError(
+                "Choose positive waves, amplitude in [0,1] and reach in (0,0.5)"
+            )
+        self.waves, self.amplitude, self.reach = waves, amplitude, reach
+        kwargs.setdefault("rate_func", linear)
+        super().__init__(clef, run_time=run_time, **kwargs)
+
+    def interpolate_mobject(self, alpha):
+        t = self.get_sub_alpha(alpha, 0, 1)
+        travel = _ease(min(1, t / self.reach, (1 - t) / self.reach))
+        points = self.path(0.65 * travel)
+        u = np.clip((t - self.reach) / (1 - 2 * self.reach), 0, 1)
+        swing = self.amplitude * np.sin(2 * np.pi * u * self.waves) * np.sin(np.pi * u)
+        # Keep the stem fixed. Both edges of the free stroke bend together.
+        weight = (
+            np.clip((-points[:, 0] - 0.64) * 1.5, 0, 1)
+            * np.clip((points[:, 1] + 1.7) / 2.8, 0, 1) ** 2
+        )
+        points[:, 0] += swing * weight
+        tail = self.clef.tail
+        tail[0].set_points(self.clef._place(points))
+        tail[1].move_to(tail[0].get_start())

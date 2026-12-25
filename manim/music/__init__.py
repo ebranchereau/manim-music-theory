@@ -1,6 +1,6 @@
 """Manim mobjects and pitch helpers for music theory and guitar lessons."""
 
-from .acoustics import AudioWaveform, FrequencySpectrum, VibratingString
+from .acoustics import AudioWaveform, FrequencySpectrum, ScanWaveforms, VibratingString
 from .annotations import FretInterval, FretOutline, HarmonicNodes
 from .audio import (
     AudioTrack,
@@ -11,9 +11,20 @@ from .audio import (
     pitch_frequency,
     render_audio,
 )
+from .bubbles import SpeechBubble, ThoughtBubble
 from .chords import CAGED, ChangeChord, ChordDiagram, DrawChord
 from .circle import CircleOfFifths
-from .creature import ClefBlink, ClefCreature, LowerTail, RaiseTail, ScratchHead
+from .clef_stroke import DrawClef, EraseClef
+from .creature import (
+    ClefBlink,
+    ClefCreature,
+    ClefGesture,
+    ClefWave,
+    LowerTail,
+    RaiseTail,
+    ScratchHead,
+)
+from .direction import DiagramTransition, LessonCamera
 from .geometry import ChromaticCircle, MusicComparison, Tonnetz
 from .guitar import Fretboard, FretMarker
 from .hands import FingeringHand, PickingHand
@@ -23,6 +34,13 @@ from .listening import BeatEnvelope, PhaseDial, PitchMeter
 from .notation import Tablature, TrebleStaff
 from .performance import Metronome, MusicScene
 from .piano import PianoKeyboard, ZoomKeyboard
+from .production import (
+    AnimatedSubtitles,
+    CaptionCue,
+    LessonLayout,
+    Narration,
+    lesson_config,
+)
 from .progression import ChordProgression, VoiceLeading
 from .rhythm import RhythmTab, ScrollTab
 from .tab import TabSystem
@@ -51,6 +69,17 @@ __all__ = [
     "HarmonicNodes",
     "FretInterval",
     "MusicScene",
+    "DiagramTransition",
+    "LessonCamera",
+    "SpeechBubble",
+    "ThoughtBubble",
+    "ClefGesture",
+    "ClefWave",
+    "AnimatedSubtitles",
+    "CaptionCue",
+    "LessonLayout",
+    "Narration",
+    "lesson_config",
     "MusicTimeline",
     "MusicEvent",
     "Instrument",
@@ -62,6 +91,7 @@ __all__ = [
     "beat_frequency",
     "VibratingString",
     "AudioWaveform",
+    "ScanWaveforms",
     "BeatEnvelope",
     "PhaseDial",
     "PitchMeter",
@@ -83,6 +113,8 @@ __all__ = [
     "DADGAD",
     "CircleOfFifths",
     "ClefCreature",
+    "DrawClef",
+    "EraseClef",
     "ClefBlink",
     "ScratchHead",
     "RaiseTail",

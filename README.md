@@ -144,6 +144,21 @@ One beat is a quarter note. Beat zero starts at the current scene time. `MusicSc
 - To use your own recordings, pass `tracks=[AudioTrack("take.wav"), Voiceover("intro.wav", beat=2)]` to `perform`. The start of each file follows the tempo map. Recorded speech and instruments play at their original speed. Voiceover lowers earlier tracks by 9 dB while it plays. Adjust `gain` and `duck` in dB. Leave enough scene time after playback for longer recordings.
 - For optional MIDI input, install with `uv sync --locked --extra midi` and keep `--extra midi` on subsequent `uv run` commands. `MusicTimeline.from_midi("take.mid")` reads type 0 or 1 files, note timing, velocities and tempo changes. Pass a zero-based `channel` to isolate a part. The default skips percussion channel 9. Use `phrase.with_fingering(positions)` to assign a matching guitar position to each note before engraving tab. MIDI pedal, pitch bends, program changes and meter changes are outside this first version.
 
+## Produce a captioned lesson
+
+The [octave scene](example_scenes/phase_six.py) adapts one lesson to landscape and portrait. [Phase 6](PHASE_SIX.md) explains how to time visuals to recordings, beats or SRT captions, reuse the layout and export a transparent overlay.
+
+```sh
+uv run --locked python -m example_scenes.phase_six
+```
+
+[One note changes the chord](example_scenes/phase_six_direction.py) demonstrates clef expressions, speech and thought bubbles, camera moves and transitions that carry notes from fretboard to piano. See the [camera and dialogue examples](PHASE_SIX.md#direct-a-lesson-with-two-instruments) for arguments and usage.
+
+```sh
+uv run --locked python -m manim -qh example_scenes/phase_six_direction.py OneNoteChanges
+uv run --locked python -m example_scenes.phase_six_direction
+```
+
 ## Show how a string vibrates
 
 [OneString](example_scenes/phase_five.py) plays the first three harmonics of the open A string individually and together. The waveform and spectrum use the synthesized samples. The final diagram shows where to touch the string above fret 12. See the [Phase 5 guide](PHASE_FIVE.md) for tone, motion, graph and fretboard controls.
@@ -338,14 +353,23 @@ class Reaction(Scene):
     def construct(self):
         teacher = ClefCreature().shift(3.5 * LEFT)
         wheel = CircleOfFifths().shift(3 * RIGHT)
-        self.add(teacher, wheel)
+        self.play(teacher.appear(run_time=2.4), FadeIn(wheel))
         self.play(teacher.animate.look_at(wheel.label("G")).puzzled())
         self.play(ScratchHead(teacher, scratches=3), ClefBlink(teacher))
         self.play(RaiseTail(teacher), wheel.sector("G").animate.set_fill(TEAL))
         self.play(LowerTail(teacher), teacher.blink())
         self.play(teacher.animate.smile())
         self.wait()
+        self.play(teacher.disappear(run_time=1.9), FadeOut(wheel))
 ```
+
+`Create(teacher)` and `Uncreate(teacher)` use the same animations as `teacher.appear()` and `teacher.disappear()`. The stroke starts inside the spiral, sweeps over the loop and curls up into the tail. On exit the eyes close and the stroke retraces its path. You can draw the same teacher again with its last expression and gaze.
+
+- Set `run_time` in seconds (2.2 in, 1.85 out) and `rate_func` for easing.
+- Adjust the roundness of the pen with `tip=0.55`. Use `highlight=None` for solid ink or set the highlight color, `highlight_opacity=0.72` and `trail=0.10`. The trail length is a fraction of the full path.
+- `face_start=0.70` opens the eyes once 70% of the stroke is drawn. `eye_lag=0.12` offsets the second eye by 12% of the remaining reveal. Set it to zero to open both together.
+
+Render the [standalone entrance and exit](example_scenes/clef_cast.py) on transparency with `uv run --locked python -m manim -qh -t --format mov example_scenes/clef_cast.py ClefEntrance`.
 
 The middle curl scratches while the lower tail remains independently movable. `ScratchHead(teacher)` and `teacher.scratch_head()` create the same animation. The other shortcuts are `blink()`, `raise_tail()` and `lower_tail()`. Each accepts Manim animation options such as `run_time` and `rate_func`. Use `ClefBlink` for the eyes. Manim’s existing `Blink` keeps its original behavior.
 

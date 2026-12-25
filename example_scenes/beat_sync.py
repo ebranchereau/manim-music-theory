@@ -44,7 +44,7 @@ class PentatonicPractice(MusicScene):
         clock = Metronome().move_to([3.17, 3.32, 0])
         slow = Text("60 bpm", color=p.BRASS, font_size=31).move_to([5.15, 3.32, 0])
         fast = Text("90 bpm", color=p.BRASS, font_size=31).move_to(slow)
-        self.play(SweepIn(host), Write(title), FadeIn(clock, slow), run_time=1.2)
+        self.play(host.appear(), Write(title), FadeIn(clock, slow), run_time=1.2)
         self.play(DrawTab(tab), FadeIn(board, shift=0.18 * UP), run_time=1.55)
         self.play(host.blink())
         self.perform(
@@ -61,6 +61,6 @@ class PentatonicPractice(MusicScene):
             EraseTab(tab),
             FadeOut(board, clock, fast),
             Unwrite(title),
-            SweepOut(host),
+            host.disappear(),
             run_time=1.15,
         )

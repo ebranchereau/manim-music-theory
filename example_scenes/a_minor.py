@@ -179,7 +179,7 @@ class AMinorPentatonic(Scene):
             LaggedStart(
                 *(GrowFromCenter(dot) for dot in ticks), lag_ratio=0.14, run_time=1.7
             ),
-            SweepIn(host),
+            host.appear(run_time=1.7),
         )
         self.play(
             Create(rule, run_time=0.65),
@@ -524,7 +524,7 @@ class AMinorPentatonic(Scene):
                 run_time=0.93,
             ),
             Unwrite(title, stroke_width=1.3, run_time=1.28),
-            SweepOut(host),
+            host.disappear(run_time=1.28),
         )
         self.wait(0.25)
 

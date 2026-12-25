@@ -57,7 +57,7 @@ class PhaseThree(MusicScene):
         ).move_to([2, -0.54, 0])
         caption = words("Listen for C and E.", 33, p.BLUE).move_to([2.31, 1.48, 0])
         host = ClefCreature(height=1.38).move_to([-1.38, 1.52, 0]).look_at(am)
-        self.play(Write(title), SweepIn(host), run_time=1.35)
+        self.play(Write(title), host.appear(), run_time=1.35)
         self.play(
             DrawChord(am), FadeIn(keys, shift=0.2 * UP), Write(caption), run_time=1.8
         )
@@ -73,7 +73,10 @@ class PhaseThree(MusicScene):
             run_time=1.35,
         )
         self.play(
-            Unwrite(title), SweepOut(host), FadeOut(c, keys, next_caption), run_time=1.1
+            Unwrite(title),
+            host.disappear(),
+            FadeOut(c, keys, next_caption),
+            run_time=1.1,
         )
 
     def caged(self):

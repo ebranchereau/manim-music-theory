@@ -58,7 +58,7 @@ class TuneByEar(MusicScene):
             needle_size=0.11,
         ).move_to(0.89 * UP)
         units = label("cents", 22, 5.25, 0.99, p.MUTED)
-        self.play(SweepIn(host), Write(title), Create(rule), run_time=1.2)
+        self.play(host.appear(), Write(title), Create(rule), run_time=1.2)
         self.play(
             FadeIn(board, shift=0.14 * UP),
             Write(intro),
@@ -162,7 +162,7 @@ class TuneByEar(MusicScene):
         self.perform(duet, *cues, instrument=tone, phase_dial=dial, analyzers=(level,))
         self.wait(0.45)
         self.play(
-            SweepOut(host),
+            host.disappear(),
             Unwrite(title),
             FadeOut(
                 a, tuned, steady, resolved, dial, level, dial_label, graph_label, rule
@@ -271,7 +271,7 @@ class PureThird(MusicScene):
             p.SAGE,
         )
 
-        self.play(SweepIn(host), Write(title), Create(rule), run_time=1.42)
+        self.play(host.appear(), Write(title), Create(rule), run_time=1.42)
         self.play(
             FadeIn(keys, shift=UP * 0.2),
             Write(name),
@@ -304,7 +304,7 @@ class PureThird(MusicScene):
             )
         self.wait(0.55)
         self.play(
-            SweepOut(host),
+            host.disappear(),
             Unwrite(title),
             FadeOut(rule, new_name, keys, lower, tuned, chart, units, result),
             run_time=1.4,
@@ -381,7 +381,7 @@ class HearTheBend(MusicScene):
             0,
             2.12,
         )
-        self.play(SweepIn(host), Write(title), Write(unit), Create(rule), run_time=1.35)
+        self.play(host.appear(), Write(title), Write(unit), Create(rule), run_time=1.35)
         self.play(
             FadeIn(board, shift=UP * 0.15),
             FadeIn(meter, guide, goal),
@@ -411,7 +411,7 @@ class HearTheBend(MusicScene):
         )
         self.wait(0.5)
         self.play(
-            SweepOut(host),
+            host.disappear(),
             Unwrite(title),
             FadeOut(unit, rule, board, dot, meter, guide, goal, last),
             run_time=1.36,

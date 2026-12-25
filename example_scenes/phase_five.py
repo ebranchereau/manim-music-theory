@@ -63,7 +63,7 @@ class OneString(MusicScene):
             label("Sound wave", 27, -3.34, -1.37, p.MUTED),
             label("Frequency  (Hz)", 27, 3.32, -1.37, p.MUTED),
         )
-        self.play(SweepIn(host), Write(title), FadeIn(detail, slow), run_time=1.35)
+        self.play(host.appear(), Write(title), FadeIn(detail, slow), run_time=1.35)
         self.play(
             Create(rule), FadeIn(graphs, shift=0.12 * UP), host.blink(), run_time=0.95
         )
@@ -198,7 +198,7 @@ class OneString(MusicScene):
             final.add(slow)
         self.wait(0.35)
         self.play(
-            SweepOut(host),
+            host.disappear(),
             Unwrite(title),
             FadeOut(detail, final, graphs, rule),
             run_time=1.38,
