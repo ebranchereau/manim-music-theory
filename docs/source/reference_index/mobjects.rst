@@ -22,3 +22,4 @@ Mobjects
    ~mobject.types
    ~mobject.value_tracker
    ~mobject.vector_field
+   ~music

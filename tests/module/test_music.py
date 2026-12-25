@@ -90,3 +90,40 @@ def test_notation_rejects_invalid_columns_and_pitches():
     for pitch in (-1, 128):
         with pytest.raises(ValueError, match="MIDI"):
             staff.note(pitch, 0)
+
+
+def test_music_exports_are_available_from_manim():
+    import manim.music
+
+    names = {}
+    exec("from manim import *", names)
+    for name in manim.music.__all__:
+        assert names[name] is getattr(manim.music, name)
+    assert names["Blink"] is not names["ClefBlink"]
+
+
+def test_make_notes_after_rotating_and_scaling_diagrams():
+    from manim import ORIGIN
+
+    c = GuitarNote(5, 3)
+    for diagram, make in [
+        (Fretboard(), lambda d: d.marker(c)),
+        (Tablature(), lambda d: d.note(c, 2)),
+        (TrebleStaff(), lambda d: d.note(c, 2)),
+    ]:
+        expected = make(diagram)
+        for obj in [diagram, expected]:
+            obj.scale(0.75, about_point=ORIGIN).rotate(0.8, about_point=ORIGIN).shift(
+                UP
+            )
+        np.testing.assert_allclose(
+            make(diagram).get_all_points(), expected.get_all_points(), atol=1e-7
+        )
+
+
+def test_staff_transposes_guitar_positions_once():
+    staff = TrebleStaff()
+    np.testing.assert_allclose(
+        staff.note(GuitarNote(5, 3), 0).get_all_points(),
+        staff.note(60, 0).get_all_points(),
+    )

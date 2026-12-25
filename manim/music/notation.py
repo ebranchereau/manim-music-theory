@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+from typing import Any
+
+import numpy as np
 from svgelements import Path
 
 from manim._config import config
@@ -23,6 +26,8 @@ _RULE = "#899CA9"
 class _Staff(VGroup):
     """Reserve the same horizontal space for the clef on both staves."""
 
+    _header = 0.14
+
     def __init__(
         self,
         count: int,
@@ -30,6 +35,7 @@ class _Staff(VGroup):
         length: float,
         spacing: float,
         line_color: ParsableManimColor,
+        **kwargs: Any,
     ) -> None:
         if type(columns) is not int or columns < 1:
             raise ValueError("Columns must be a positive integer")
@@ -51,19 +57,27 @@ class _Staff(VGroup):
             color=line_color,
             stroke_width=3,
         )
-        super().__init__(self.lines, bar)
+        super().__init__(self.lines, bar, **kwargs)
 
     @property
     def spacing(self) -> float:
         """Current line spacing after positioning and scaling the staff."""
-        return self.lines[0].get_y() - self.lines[1].get_y()
+        return float(
+            np.linalg.norm(self.lines[0].get_start() - self.lines[1].get_start())
+        )
+
+    def _fraction(self, column: int) -> float:
+        if type(column) is not int or not 0 <= column < self.columns:
+            raise ValueError(f"Column must be an integer from 0 to {self.columns - 1}")
+        return self._header + (1 - self._header) * (column + 0.5) / self.columns
 
     def position(self, column: int) -> Point3D:
         """Center of a zero-based column on the staff's vertical midpoint."""
-        if type(column) is not int or not 0 <= column < self.columns:
-            raise ValueError(f"Column must be an integer from 0 to {self.columns - 1}")
-        fraction = 0.14 + 0.86 * (column + 0.5) / self.columns
-        return self.lines.get_left() + fraction * self.lines.width * RIGHT
+        fraction = self._fraction(column)
+        return (
+            self.lines[0].point_from_proportion(fraction)
+            + self.lines[-1].point_from_proportion(fraction)
+        ) / 2
 
 
 class Tablature(_Staff):
@@ -78,8 +92,9 @@ class Tablature(_Staff):
         line_color: ParsableManimColor = _RULE,
         label_color: ParsableManimColor = _INK,
         background: ParsableManimColor | None = None,
+        **kwargs: Any,
     ) -> None:
-        super().__init__(6, columns, length, spacing, line_color)
+        super().__init__(6, columns, length, spacing, line_color, **kwargs)
         self.background = config.background_color if background is None else background
         letters = VGroup(
             Text(
@@ -87,18 +102,20 @@ class Tablature(_Staff):
             ).scale_to_fit_height(spacing * 1.18)
             for letter in "TAB"
         ).arrange(DOWN, buff=spacing * 0.3)
-        self.add(letters.move_to(self.lines.get_left() + length * 0.07 * RIGHT))
+        self.add(
+            letters.move_to(self.lines.get_left() + length * self._header / 2 * RIGHT)
+        )
 
     def note(
         self, note: GuitarNote, column: int, *, color: ParsableManimColor = _INK
     ) -> Text:
         """Make a fret number on the given string."""
-        center = self.position(column)
-        center[1] = self.lines[note.string - 1].get_y()
+        line = self.lines[note.string - 1]
+        center = line.point_from_proportion(self._fraction(column))
         number = Text(str(note.fret), font="Sans", weight=BOLD, color=color)
         number.scale_to_fit_height(0.86 * self.spacing)
         number.set_stroke(color=self.background, width=6, background=True)
-        return number.move_to(center)
+        return number.move_to(center).rotate(line.get_angle(), about_point=center)
 
 
 def _treble_clef(color: ParsableManimColor) -> VGroup:
@@ -126,7 +143,7 @@ def _treble_clef(color: ParsableManimColor) -> VGroup:
 class TrebleStaff(_Staff):
     """Five lines with a treble clef and individually drawn quarter notes.
 
-    Pitches are written MIDI values. For guitar, pass ``guitar_note.midi + 12``.
+    Pitches are written MIDI values. Pass a GuitarNote to apply guitar octave transposition automatically.
     Each accidental is shown explicitly, without key signature or measure state.
     """
 
@@ -138,20 +155,25 @@ class TrebleStaff(_Staff):
         spacing: float = 0.25,
         line_color: ParsableManimColor = _RULE,
         clef_color: ParsableManimColor = _INK,
+        **kwargs: Any,
     ) -> None:
-        super().__init__(5, columns, length, spacing, line_color)
+        super().__init__(5, columns, length, spacing, line_color, **kwargs)
         clef = _treble_clef(clef_color).scale(spacing, about_point=ORIGIN)
-        self.add(clef.shift(self.lines[3].get_start() + length * 0.07 * RIGHT))
+        self.add(
+            clef.shift(self.lines[3].get_start() + length * self._header / 2 * RIGHT)
+        )
 
     def note(
         self,
-        midi: int,
+        midi: int | GuitarNote,
         column: int,
         *,
         flats: bool = False,
         color: ParsableManimColor = _INK,
     ) -> VGroup:
         """Make a quarter note with any required accidental and ledger lines."""
+        if isinstance(midi, GuitarNote):
+            midi = midi.midi + 12
         name = pitch_name(midi, flats=flats)
         # Half-spaces relative to B4, the middle line.
         steps = (midi // 12 - 5) * 7 + "CDEFGAB".index(name[0]) - 6
@@ -189,4 +211,4 @@ class TrebleStaff(_Staff):
                     center + gap * 1.45 * LEFT + (0.45 * gap if flats else 0) * UP
                 )
             )
-        return result
+        return result.rotate(self.lines[0].get_angle(), about_point=middle)

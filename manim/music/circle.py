@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 import numpy as np
 
 from manim.constants import BOLD, PI, TAU
@@ -28,6 +30,7 @@ class CircleOfFifths(VGroup):
         *,
         fill_color: ParsableManimColor = "#243541",
         label_color: ParsableManimColor = "#F5F1E7",
+        **kwargs: Any,
     ) -> None:
         if radius <= 0:
             raise ValueError("Radius must be positive")
@@ -48,7 +51,7 @@ class CircleOfFifths(VGroup):
             text.move_to(0.83 * radius * np.array([np.cos(angle), np.sin(angle), 0]))
             self.sectors.add(sector)
             self.labels.add(text)
-        super().__init__(self.sectors, self.labels)
+        super().__init__(self.sectors, self.labels, **kwargs)
 
     @staticmethod
     def _index(key: str | int) -> int:

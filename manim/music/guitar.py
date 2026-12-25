@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 from itertools import pairwise
+from typing import Any
+
+import numpy as np
 
 from manim.constants import BOLD, DOWN, LEFT, RIGHT, UP
 from manim.mobject.geometry.arc import Dot
@@ -33,6 +36,7 @@ class Fretboard(VGroup):
         wood_color: ParsableManimColor = "#302C2D",
         string_color: ParsableManimColor = "#E8DAC1",
         label_color: ParsableManimColor = "#C4CED6",
+        **kwargs: Any,
     ) -> None:
         if type(frets) is not int or frets < 1:
             raise ValueError("Frets must be a positive integer")
@@ -90,7 +94,9 @@ class Fretboard(VGroup):
             label = Text(pitch_name(midi), font="Sans", weight=BOLD, color=label_color)
             label.scale_to_fit_height(spacing * 0.48)
             self.labels.add(label.move_to(start + spacing * LEFT))
-        super().__init__(wood, inlays, wires, self.strings, self.labels, self.numbers)
+        super().__init__(
+            wood, inlays, wires, self.strings, self.labels, self.numbers, **kwargs
+        )
         self.center()
 
     def position(self, note: GuitarNote) -> Point3D:
@@ -110,7 +116,9 @@ class Fretboard(VGroup):
         text_color: ParsableManimColor = "#101820",
     ) -> VGroup:
         """Make a separate, labeled dot to add or animate on the neck."""
-        spacing = self.strings[0].get_y() - self.strings[1].get_y()
+        spacing = float(
+            np.linalg.norm(self.strings[0].get_start() - self.strings[1].get_start())
+        )
         dot = Dot(radius=0.46 * spacing, color=color)
         label = Text(
             note.name.replace("#", "♯"), font="Sans", weight=BOLD, color=text_color
@@ -118,4 +126,8 @@ class Fretboard(VGroup):
         label.scale_to_fit_height(0.47 * spacing)
         if label.width > 0.76 * spacing:
             label.scale_to_fit_width(0.76 * spacing)
-        return VGroup(dot, label).move_to(self.position(note))
+        return (
+            VGroup(dot, label)
+            .rotate(self.strings[0].get_angle())
+            .move_to(self.position(note))
+        )

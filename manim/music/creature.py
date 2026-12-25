@@ -1,0 +1,300 @@
+"""The treble-clef presenter. Its inner spiral and its tail are movable strokes."""
+
+from __future__ import annotations
+
+from typing import Any
+
+import numpy as np
+from scipy.interpolate import CubicSpline
+from svgelements import Path
+
+from manim.animation.animation import Animation
+from manim.constants import DOWN, LEFT, RIGHT, UP
+from manim.mobject.geometry.arc import CubicBezier, Dot, Ellipse
+from manim.mobject.mobject import Mobject
+from manim.mobject.svg.svg_mobject import VMobjectFromSVGPath
+from manim.mobject.types.vectorized_mobject import VectorizedPoint, VGroup
+from manim.typing import Point3D
+from manim.utils.color import BLACK, WHITE, ParsableManimColor
+from manim.utils.rate_functions import linear, there_and_back
+
+# Each drawing starts at the free tip, passes through the same fixed back
+# of the clef, then follows the inside edge back to the rounded fingertip.
+_BACK = """
+C -1.24 -1.44 -1.74 -.28 -.68 .72
+C .21 1.56 .67 1.94 .34 2.25
+C -.10 2.04 -.17 1.61 -.09 1.08
+C -.09 1.02 -.16 1.02 -.185 1.08
+C -.42 1.82 .02 2.45 .34 2.60
+C 1.23 2.06 .74 1.33 -.21 .52
+C -1.34 -.44 -.99 -1.27 -.06 -1.30
+"""
+
+
+def _touch(rub: float) -> str:
+    x, y = 0.80 - 0.04 * rub, 2.11 + 0.16 * rub
+    return (
+        f"""M {x} {y + 0.075}
+        C {x + 0.68} {y + 0.28} 1.61 1.10 1.39 .08
+        C 1.17 -.96 .71 -1.53 -.10 -1.49 """
+        + _BACK
+        + f"""C .55 -1.33 .96 -.77 1.12 .11
+        C 1.27 .94 {x + 0.44} {y + 0.03} {x + 0.02} {y - 0.075}
+        Q {x - 0.13} {y - 0.06} {x} {y + 0.075} Z"""
+    )
+
+
+# Unroll away from the stem, lead with the tip, then fold it toward the head.
+# The same cubic segments correspond across all poses.
+_REACH = (
+    "M -.35 -.87 C -1.32 -.40 -.49 .26 .20 .12 C 1.57 -.20 1.00 -1.54 -.10 -1.49 "
+    + _BACK
+    + "C .79 -1.34 1.00 -.32 .13 -.21 C -.38 -.21 -.61 -.56 -.30 -.79 Q -.23 -.90 -.35 -.87 Z",
+    "M -.54 -.16 C -.60 .20 -.16 .36 .38 .16 C 1.52 -.25 .98 -1.54 -.10 -1.49 "
+    + _BACK
+    + "C .76 -1.34 1.01 -.36 .28 -.15 C -.10 -.04 -.36 .02 -.42 -.17 Q -.49 -.31 -.54 -.16 Z",
+    "M .21 .47 C .61 .60 1.04 .24 1.10 -.19 C 1.21 -.91 .77 -1.54 -.10 -1.49 "
+    + _BACK
+    + "C .60 -1.33 .96 -.82 .81 -.15 C .74 .18 .46 .35 .24 .33 Q .08 .36 .21 .47 Z",
+    "M 1.10 .75 C 1.32 .52 1.38 .12 1.29 -.24 C 1.09 -1.04 .69 -1.53 -.10 -1.49 "
+    + _BACK
+    + "C .55 -1.33 .86 -.85 1.01 -.20 C 1.09 .15 1.09 .47 .98 .66 Q .95 .82 1.10 .75 Z",
+    "M 1.51 1.51 C 1.61 1.03 1.55 .50 1.40 -.02 C 1.11 -1.00 .71 -1.53 -.10 -1.49 "
+    + _BACK
+    + "C .55 -1.33 .94 -.78 1.13 .05 C 1.26 .62 1.38 1.08 1.36 1.49 Q 1.42 1.65 1.51 1.51 Z",
+    "M 1.25 2.12 C 1.61 1.93 1.65 1.03 1.43 .06 C 1.19 -.97 .71 -1.53 -.10 -1.49 "
+    + _BACK
+    + "C .55 -1.33 .96 -.77 1.15 .10 C 1.30 .88 1.45 1.74 1.18 1.98 Q 1.10 2.14 1.25 2.12 Z",
+    _touch(0),
+)
+
+_STEM = "M -.178 1.43 L -.087 1.44 L .47 -1.88 "
+_TAIL = (
+    _STEM
+    + """C .54 -2.395 .1875 -2.635 -.13375 -2.63875
+    C -.455 -2.6425 -.745 -2.41 -.55 -1.98 L -.38 -2.07
+    C -.52 -2.35 -.32 -2.50 -.10125 -2.485
+    C .1175 -2.47 .355 -2.29 .29 -1.91 Z""",
+    _STEM
+    + """C .61 -2.94 -1.12 -2.88 -1.46 -1.67
+    C -1.62 -1.10 -1.98 -.24 -1.83 .46 L -1.65 .44
+    C -1.79 -.24 -1.47 -1.07 -1.31 -1.64
+    C -1.00 -2.65 .44 -2.68 .29 -1.91 Z""",
+    _STEM
+    + """C .61 -2.94 -1.12 -2.88 -1.46 -1.67
+    C -1.78 -.51 -1.90 2.515 -.19 2.192 L -.19 2.018
+    C -1.53 2.275 -1.58 -.53 -1.31 -1.64
+    C -1.00 -2.65 .44 -2.68 .29 -1.91 Z""",
+)
+
+
+def _shape(spec: str, color: ParsableManimColor = WHITE) -> VMobjectFromSVGPath:
+    return VMobjectFromSVGPath(
+        Path(spec), fill_color=color, fill_opacity=1, stroke_width=0
+    )
+
+
+def _ease(t: float) -> float:
+    return t * t * (3 - 2 * t)
+
+
+class ClefCreature(VGroup):
+    """A treble clef with eyes in the upper loop and two independent gestures.
+
+    Use ``scene.play(clef.scratch_head())`` to scratch with the inner curl.
+    The lower stroke can move separately with ``raise_tail()`` and ``lower_tail()``.
+    """
+
+    def __init__(
+        self, color: ParsableManimColor = "#25B7DD", height: float = 4, **kwargs: Any
+    ) -> None:
+        if height <= 0:
+            raise ValueError("Height must be positive")
+        self.tail = VGroup(
+            _shape(_TAIL[0], color), Dot([-0.46, -2.05, 0], radius=0.235, color=color)
+        )
+        self.curl = _shape(_REACH[0], color)
+        self.eyes = VGroup()
+        for side in (-1, 1):
+            white = Ellipse(
+                width=0.475,
+                height=0.52,
+                fill_color=WHITE,
+                fill_opacity=1,
+                stroke_color=BLACK,
+                stroke_width=0.35 * height,
+            )
+            pupil = VGroup(
+                Dot(radius=0.131, color=BLACK),
+                Dot(0.045 * UP - 0.047 * RIGHT, radius=0.038, color=WHITE),
+            )
+            self.eyes.add(
+                VGroup(white, pupil).shift((0.21 + 0.253 * side) * RIGHT + 1.63 * UP)
+            )
+        self.mouth = CubicBezier(
+            LEFT, DOWN, DOWN, RIGHT, color=BLACK, stroke_width=0.8 * height
+        )
+        # These points follow the same affine transforms as the drawing, even
+        # while the eyes blink or the lower stroke moves.
+        self._anchors = VGroup(
+            VectorizedPoint(), VectorizedPoint(RIGHT), VectorizedPoint(UP)
+        )
+        super().__init__(
+            self.tail, self.curl, self.eyes, self.mouth, self._anchors, **kwargs
+        )
+        # A sub-animation can bring the curl to the front of the scene.
+        self.eyes.set_z_index(self.z_index + 1)
+        self.mouth.set_z_index(self.z_index + 1)
+        self.smile()
+        self.center().scale_to_fit_height(height)
+
+    def _frame(self) -> tuple[Point3D, Point3D, Point3D]:
+        origin, right, up = (point.get_center() for point in self._anchors)
+        return origin, right - origin, up - origin
+
+    def _place(self, points: np.ndarray) -> np.ndarray:
+        origin, x, y = self._frame()
+        return origin + points[:, :2] @ np.array([x, y])
+
+    def look_at(self, target: Point3D | Mobject) -> ClefCreature:
+        """Aim both pupils at a point in the scene."""
+        if isinstance(target, Mobject):
+            target = target.get_center()
+        for white, pupil in self.eyes:
+            direction = np.array(target) - white.get_center()
+            direction[2] = 0
+            offset = direction / max(np.linalg.norm(direction), white.width)
+            pupil.move_to(white.get_center() + 0.20 * white.width * offset)
+        return self
+
+    def _expression(self, bend: float, tilt: float) -> ClefCreature:
+        controls = np.array([[-0.13, 0], [-0.07, bend], [0.07, bend], [0.13, tilt]])
+        controls[:, 1] -= (controls[:, 1].min() + controls[:, 1].max()) / 2
+        self.mouth.set_points(self._place(controls + [0.24, 1.235]))
+        return self
+
+    def smile(self) -> ClefCreature:
+        return self._expression(-0.095, 0)
+
+    def puzzled(self) -> ClefCreature:
+        return self._expression(0.078, -0.028)
+
+    def blink(self, run_time: float = 0.22, **kwargs: Any) -> ClefBlink:
+        """Close and reopen the eyes."""
+        return ClefBlink(self, run_time=run_time, **kwargs)
+
+    def scratch_head(self, run_time: float = 3, **kwargs: Any) -> ScratchHead:
+        """Scratch with the middle curl."""
+        return ScratchHead(self, run_time=run_time, **kwargs)
+
+    def raise_tail(self, run_time: float = 1, **kwargs: Any) -> RaiseTail:
+        """Lift the independent lower stroke."""
+        return RaiseTail(self, run_time=run_time, **kwargs)
+
+    def lower_tail(self, run_time: float = 1, **kwargs: Any) -> LowerTail:
+        """Return the lower stroke to rest."""
+        return LowerTail(self, run_time=run_time, **kwargs)
+
+
+class ClefBlink(Animation):
+    """Blink in the clef's local coordinates, preserving its gaze."""
+
+    def __init__(
+        self, clef: ClefCreature, run_time: float = 0.22, **kwargs: Any
+    ) -> None:
+        self.clef = clef
+        kwargs.setdefault("rate_func", linear)
+        super().__init__(clef.eyes, run_time=run_time, **kwargs)
+
+    def interpolate_mobject(self, alpha: float) -> None:
+        amount = 0.95 * there_and_back(self.get_sub_alpha(alpha, 0, 1))
+        origin, x, y = self.clef._frame()
+        axis = y / max(np.linalg.norm(y), 1e-12)
+        center = origin + 1.63 * y
+        for eye, start in zip(
+            self.mobject.family_members_with_points(),
+            self.starting_mobject.family_members_with_points(),
+            strict=True,
+        ):
+            offsets = (start.points - center) @ axis
+            eye.set_points(start.points - amount * offsets[:, None] * axis)
+
+
+class ScratchHead(Animation):
+    """Unroll the middle curl, scratch and retrace the reach.
+
+    Parameters
+    ----------
+    clef
+        Character to animate. Its tail and eyes can animate independently.
+    scratches
+        Number of strokes during contact.
+    run_time
+        Duration in seconds, including the reach and return.
+    """
+
+    def __init__(
+        self,
+        clef: ClefCreature,
+        *,
+        scratches: int = 3,
+        run_time: float = 3,
+        **kwargs: Any,
+    ) -> None:
+        if type(scratches) is not int or scratches < 1:
+            raise ValueError("scratches must be a positive integer")
+        self.clef = clef
+        self.scratches = scratches
+        self.reach = CubicSpline(
+            [0, 0.17, 0.37, 0.57, 0.76, 0.91, 1],
+            [_shape(p).points for p in _REACH],
+            bc_type="natural",
+        )
+        self.stroke = _shape(_touch(1)).points - self.reach(1)
+        kwargs.setdefault("rate_func", linear)
+        super().__init__(clef.curl, run_time=run_time, **kwargs)
+
+    def interpolate_mobject(self, alpha: float) -> None:
+        t = self.get_sub_alpha(alpha, 0, 1)
+        travel = min(t, 1 - t)
+        if travel < 0.3:
+            points = self.reach(_ease(travel / 0.3))
+        else:
+            u = (t - 0.3) / 0.4
+            envelope = _ease(
+                min(1, u * 4 * self.scratches, (1 - u) * 4 * self.scratches)
+            )
+            points = self.reach(1) + self.stroke * envelope * np.sin(
+                2 * self.scratches * np.pi * u
+            )
+        self.clef.curl.set_points(self.clef._place(points))
+
+
+class RaiseTail(Animation):
+    """Uncurl the lower stroke and lift its tip up the left side."""
+
+    def __init__(self, clef: ClefCreature, run_time: float = 1, **kwargs: Any) -> None:
+        self.clef = clef
+        self.path = CubicSpline(
+            [0, 0.54, 1], [_shape(p).points for p in _TAIL], bc_type="natural"
+        )
+        self.tip = CubicSpline(
+            [0, 0.54, 1],
+            [[-0.46, -2.05], [-1.74, 0.45], [-0.19, 2.105]],
+            bc_type="natural",
+        )
+        kwargs.setdefault("rate_func", _ease)
+        super().__init__(clef.tail, run_time=run_time, **kwargs)
+
+    def interpolate_mobject(self, alpha: float) -> None:
+        u = self.get_sub_alpha(alpha, 0, 1)
+        tail = self.clef.tail
+        tail[0].set_points(self.clef._place(self.path(u)))
+        tail[1].move_to(self.clef._place(self.tip(u)[None, :])[0])
+
+
+class LowerTail(RaiseTail):
+    """Return a raised tail to rest along the same path."""
+
+    def interpolate_mobject(self, alpha: float) -> None:
+        super().interpolate_mobject(1 - alpha)

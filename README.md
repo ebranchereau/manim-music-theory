@@ -17,13 +17,39 @@ uv run --locked python -m manim -qm example_scenes/music_theory.py FifthsOnGuita
 
 Find the MP4 in `media/videos/music_theory/720p30/`. Use `-ql` for a quick draft or `-qh` for 1080p at 60 fps. Edit [the example scene](example_scenes/music_theory.py) to change the fingerings, colors and timing.
 
+## Animate the clef
+
+![The middle curl reaches up to scratch the clef’s head](example_scenes/assets/clef-reaction.gif)
+
+All music objects and animations are available from `manim` in this fork. Existing `manim.music` imports still work. Save this example as `reaction.py` and run `uv run --locked python -m manim -qm reaction.py Reaction`.
+
+```python
+from manim import *
+
+
+class Reaction(Scene):
+    def construct(self):
+        teacher = ClefCreature().shift(3.5 * LEFT)
+        wheel = CircleOfFifths().shift(3 * RIGHT)
+        self.add(teacher, wheel)
+        self.play(teacher.animate.look_at(wheel.label("G")).puzzled())
+        self.play(ScratchHead(teacher, scratches=3), ClefBlink(teacher))
+        self.play(RaiseTail(teacher), wheel.sector("G").animate.set_fill(TEAL))
+        self.play(LowerTail(teacher), teacher.blink())
+        self.play(teacher.animate.smile())
+        self.wait()
+```
+
+The middle curl scratches while the lower tail remains independently movable. `ScratchHead(teacher)` and `teacher.scratch_head()` create the same animation. The other shortcuts are `blink()`, `raise_tail()` and `lower_tail()`. Each accepts Manim animation options such as `run_time` and `rate_func`. Use `ClefBlink` for the eyes. Manim’s existing `Blink` keeps its original behavior.
+
+Render [the presenter and viewers](example_scenes/clef_cast.py) with `uv run --locked python -m manim -qm example_scenes/clef_cast.py ClefCast`. For a transparent overlay use `uv run --locked python -m manim -qh -t --format mov example_scenes/clef_cast.py ClefReaction`. The [design studies](example_scenes/clef_studies.py) include the original variations and the selected `AMiddleScratch` scene.
+
 ## Build a scene
 
 One `GuitarNote` stores a string and fret. String 1 is high E, string 6 is low E and fret 0 means an open string. In standard tuning, the third fret of string 5 sounds C3 and is written C4.
 
 ```python
-from manim import DOWN, UP, FadeIn, Scene
-from manim.music import Fretboard, GuitarNote, Tablature, TrebleStaff
+from manim import DOWN, UP, FadeIn, Fretboard, GuitarNote, Scene, Tablature, TrebleStaff
 
 
 class FindC(Scene):
@@ -35,7 +61,7 @@ class FindC(Scene):
         self.add(neck, staff, tab)
         self.play(
             FadeIn(neck.marker(c)),
-            FadeIn(staff.note(c.midi + 12, 0)),
+            FadeIn(staff.note(c, 0)),
             FadeIn(tab.note(c, 0)),
         )
         self.wait()
@@ -48,11 +74,11 @@ Save this as `find_c.py` and run `uv run --locked python -m manim -ql find_c.py 
 | [`CircleOfFifths`](manim/music/circle.py) | Animate a wedge with `wheel.sector("G").animate.set_fill(color)`. Access its text with `wheel.label("G")`. Both accept MIDI numbers and enharmonic names such as F♯ and G♭. |
 | [`Fretboard`](manim/music/guitar.py) | Choose the number of visible frets. Use `neck.position(c)` for a point or `neck.marker(c)` for a labeled dot. |
 | [`Tablature`](manim/music/notation.py) | `tab.note(c, column)` puts the fret number on its string. Columns start at zero. |
-| [`TrebleStaff`](manim/music/notation.py) | `staff.note(written_midi, column)` draws a quarter note with ledger lines and an explicit accidental when needed. Use `flats=True` to prefer flats. |
+| [`TrebleStaff`](manim/music/notation.py) | `staff.note(written_midi, column)` draws a quarter note with ledger lines and an explicit accidental when needed. Pass a `GuitarNote` for automatic octave transposition or an integer for written MIDI pitch. Use `flats=True` to prefer flats. |
 
 Place and scale each diagram before making its markers. The returned markers are independent Manim objects, so you can animate them separately or add them to the diagram to move them together.
 
-The current scope is standard six-string tuning and individual quarter notes on a treble staff. Run the [music tests](tests/module/test_music.py) with `uv run --locked python -m pytest -q -o addopts= tests/module/test_music.py`.
+The current scope is standard six-string tuning and individual quarter notes on a treble staff. Run the [music tests](tests/module/test_music.py) with `uv run --locked python -m pytest -q -o addopts= tests/module/test_music.py tests/module/test_clef_creature.py`.
 
 <details>
 <summary>Original Manim Community README, installation and licenses</summary>

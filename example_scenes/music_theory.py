@@ -11,17 +11,21 @@ from manim import (
     Arc,
     Arrow,
     Circle,
+    CircleOfFifths,
     Create,
     Dot,
     FadeIn,
     FadeOut,
+    Fretboard,
     GrowFromCenter,
+    GuitarNote,
     Line,
     Scene,
+    Tablature,
     Text,
+    TrebleStaff,
     VGroup,
 )
-from manim.music import CircleOfFifths, Fretboard, GuitarNote, Tablature, TrebleStaff
 
 BACKGROUND = "#101921"
 PAPER = "#FAF4E7"
@@ -134,7 +138,7 @@ class FifthsOnGuitar(Scene):
             # Guitar is written one octave above its sounding pitch.
             self.play(
                 GrowFromCenter(neck.marker(note, color=color)),
-                FadeIn(staff.note(note.midi + 12, i, color=color), shift=0.08 * UP),
+                FadeIn(staff.note(note, i, color=color), shift=0.08 * UP),
                 FadeIn(tab.note(note, i, color=color)),
                 run_time=0.45,
             )
