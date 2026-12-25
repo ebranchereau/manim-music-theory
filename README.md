@@ -1,3 +1,62 @@
+# Manim Music Theory
+
+Animate music theory and guitar lessons in Python. This fork of [Manim Community Edition](https://github.com/ManimCommunity/manim) adds [`manim.music`](manim/music). In the first lesson, each color follows a note from the circle of fifths to the fretboard, treble staff and guitar tab.
+
+![C, G, D and A light up one by one on the circle, neck, score and tab.](example_scenes/assets/fifths-on-guitar.gif)
+
+## Render the lesson
+
+Use [uv](https://docs.astral.sh/uv/) and [Manim's system dependencies](https://docs.manim.community/en/stable/installation.html). On macOS with Homebrew, `brew install uv cairo pango pkg-config` provides the prerequisites for this example. The music diagrams use Pango and vector paths, so you can skip LaTeX.
+
+```sh
+git clone https://github.com/ebranchereau/manim-music-theory.git
+cd manim-music-theory
+uv sync --locked
+uv run --locked python -m manim -qm example_scenes/music_theory.py FifthsOnGuitar
+```
+
+Find the MP4 in `media/videos/music_theory/720p30/`. Use `-ql` for a quick draft or `-qh` for 1080p at 60 fps. Edit [the example scene](example_scenes/music_theory.py) to change the fingerings, colors and timing.
+
+## Build a scene
+
+One `GuitarNote` stores a string and fret. String 1 is high E, string 6 is low E and fret 0 means an open string. In standard tuning, the third fret of string 5 sounds C3 and is written C4.
+
+```python
+from manim import DOWN, UP, FadeIn, Scene
+from manim.music import Fretboard, GuitarNote, Tablature, TrebleStaff
+
+
+class FindC(Scene):
+    def construct(self):
+        c = GuitarNote(string=5, fret=3)
+        neck = Fretboard().shift(2 * UP)
+        staff = TrebleStaff(columns=1).shift(0.65 * DOWN)
+        tab = Tablature(columns=1).shift(2.6 * DOWN)
+        self.add(neck, staff, tab)
+        self.play(
+            FadeIn(neck.marker(c)),
+            FadeIn(staff.note(c.midi + 12, 0)),
+            FadeIn(tab.note(c, 0)),
+        )
+        self.wait()
+```
+
+Save this as `find_c.py` and run `uv run --locked python -m manim -ql find_c.py FindC`.
+
+| Object | How to use it |
+| --- | --- |
+| [`CircleOfFifths`](manim/music/circle.py) | Animate a wedge with `wheel.sector("G").animate.set_fill(color)`. Access its text with `wheel.label("G")`. Both accept MIDI numbers and enharmonic names such as F♯ and G♭. |
+| [`Fretboard`](manim/music/guitar.py) | Choose the number of visible frets. Use `neck.position(c)` for a point or `neck.marker(c)` for a labeled dot. |
+| [`Tablature`](manim/music/notation.py) | `tab.note(c, column)` puts the fret number on its string. Columns start at zero. |
+| [`TrebleStaff`](manim/music/notation.py) | `staff.note(written_midi, column)` draws a quarter note with ledger lines and an explicit accidental when needed. Use `flats=True` to prefer flats. |
+
+Place and scale each diagram before making its markers. The returned markers are independent Manim objects, so you can animate them separately or add them to the diagram to move them together.
+
+The current scope is standard six-string tuning and individual quarter notes on a treble staff. Run the [music tests](tests/module/test_music.py) with `uv run --locked python -m pytest -q -o addopts= tests/module/test_music.py`.
+
+<details>
+<summary>Original Manim Community README, installation and licenses</summary>
+
 <p align="center">
     <a href="https://www.manim.community/"><img src="https://raw.githubusercontent.com/ManimCommunity/manim/main/logo/cropped.png" alt="Manim Community logo"></a>
     <br />
@@ -138,3 +197,5 @@ Our full code of conduct, and how we enforce it, can be read on [our website](ht
 ## License
 
 The software is double-licensed under the MIT license, with copyright by 3blue1brown LLC (see LICENSE), and copyright by Manim Community Developers (see LICENSE.community).
+
+</details>

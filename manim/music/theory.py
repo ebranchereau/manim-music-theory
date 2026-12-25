@@ -1,0 +1,57 @@
+"""Pitch helpers shared by the fretboard, circle and staff."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+_SHARPS = ("C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B")
+_FLATS = ("C", "Db", "D", "Eb", "E", "F", "Gb", "G", "Ab", "A", "Bb", "B")
+
+# Sounding MIDI pitches, from string 1 (high E) through string 6 (low E).
+STANDARD_TUNING = (64, 59, 55, 50, 45, 40)
+
+
+def _midi_class(midi: int) -> int:
+    if type(midi) is not int or not 0 <= midi <= 127:
+        raise ValueError("MIDI pitch must be an integer from 0 to 127")
+    return midi % 12
+
+
+def _pitch_class(key: str | int) -> int:
+    if not isinstance(key, str):
+        return _midi_class(key)
+    name = key.capitalize().replace("♯", "#").replace("♭", "b")
+    if name in _FLATS:
+        return _FLATS.index(name)
+    if name in _SHARPS:
+        return _SHARPS.index(name)
+    raise ValueError(f"Unknown pitch name {key!r}")
+
+
+def pitch_name(midi: int, *, flats: bool = False) -> str:
+    """Return a pitch class such as 'F#' or 'Gb', without the octave."""
+    return (_FLATS if flats else _SHARPS)[_midi_class(midi)]
+
+
+@dataclass(frozen=True)
+class GuitarNote:
+    """One position in standard tuning. String 1 is high E and fret 0 is open."""
+
+    string: int
+    fret: int
+
+    def __post_init__(self) -> None:
+        if type(self.string) is not int or not 1 <= self.string <= 6:
+            raise ValueError("String must be an integer from 1 to 6")
+        if type(self.fret) is not int or self.fret < 0 or self.midi > 127:
+            raise ValueError("Fret must be a nonnegative integer within MIDI range")
+
+    @property
+    def midi(self) -> int:
+        """Sounding MIDI pitch, with middle C at 60."""
+        return STANDARD_TUNING[self.string - 1] + self.fret
+
+    @property
+    def name(self) -> str:
+        """Pitch class, spelled with sharps."""
+        return pitch_name(self.midi)

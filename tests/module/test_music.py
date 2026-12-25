@@ -1,0 +1,92 @@
+"""Musical and geometric contracts of the teaching diagrams."""
+
+import numpy as np
+import pytest
+
+from manim import DOWN, LEFT, RIGHT, UP
+from manim.music import (
+    CircleOfFifths,
+    Fretboard,
+    GuitarNote,
+    Tablature,
+    TrebleStaff,
+    pitch_name,
+)
+
+
+def test_sounding_pitches_in_standard_tuning():
+    assert [GuitarNote(s, 0).midi for s in range(1, 7)] == [64, 59, 55, 50, 45, 40]
+    assert GuitarNote(6, 12).midi == 52
+    assert GuitarNote(2, 1).name == "C"
+    assert pitch_name(66) == "F#"
+    assert pitch_name(66, flats=True) == "Gb"
+
+
+@pytest.mark.parametrize(
+    ("string", "fret"), [(0, 0), (7, 0), (2, -1), (2, 1.5), (1, 64)]
+)
+def test_invalid_guitar_note(string, fret):
+    with pytest.raises(ValueError):
+        GuitarNote(string, fret)
+
+
+def test_circle_runs_clockwise_by_fifths():
+    wheel = CircleOfFifths().scale(0.7).shift(LEFT)
+    for i, key in enumerate(wheel.keys):
+        assert wheel.sector(60 + (7 * i) % 12) is wheel.sector(key)
+        vector = wheel.label(key).get_center() - wheel.get_center()
+        angle = np.pi * i / 6
+        expected = np.sin(angle) * RIGHT + np.cos(angle) * UP
+        np.testing.assert_allclose(vector / np.linalg.norm(vector), expected, atol=1e-8)
+    assert wheel.sector("Gb") is wheel.sector("F#")
+    assert wheel.label("c♯") is wheel.label("D♭")
+    with pytest.raises(ValueError, match="Unknown pitch"):
+        wheel.label("H")
+
+
+def test_fretboard_tracks_strings_and_fret_spacing_after_resize():
+    board = Fretboard(frets=12, length=10).scale(0.8).shift(RIGHT + UP)
+    low_e = GuitarNote(6, 0)
+    np.testing.assert_allclose(board.position(low_e), board.labels[5].get_center())
+    first = GuitarNote(1, 1)
+    # A neck ending at fret 12 displays half the scale length.
+    expected = board.strings[0].get_start() + 8 * (1 - 2 ** (-1 / 12)) * RIGHT
+    np.testing.assert_allclose(board.marker(first).get_center(), expected)
+    assert board.position(first)[1] > board.position(low_e)[1]
+    with pytest.raises(ValueError, match="outside"):
+        board.position(GuitarNote(6, 13))
+
+
+def test_tab_and_written_guitar_notes_align():
+    staff = TrebleStaff().scale(1.3).shift(LEFT + UP)
+    tab = Tablature().scale(1.3).shift(LEFT + DOWN)
+    guitar = GuitarNote(5, 3)
+    number = tab.note(guitar, 1)
+    assert number.text == "3"
+    assert number.get_y() == pytest.approx(tab.lines[4].get_y())
+    ledger, stem, head = staff.note(guitar.midi + 12, 1)
+    assert number.get_x() == pytest.approx(head.get_x())
+    assert stem.get_end()[1] > head.get_y()
+    np.testing.assert_allclose(ledger.get_center(), head.get_center())
+    assert head.get_y() == pytest.approx(staff.lines[-1].get_y() - staff.spacing)
+
+
+def test_staff_handles_ledger_lines_and_accidental_spelling():
+    staff = TrebleStaff()
+    ledger, stem, head = staff.note(81, 0)  # A5
+    assert stem.get_end()[1] < head.get_y()
+    assert ledger.get_y() == pytest.approx(staff.lines[0].get_y() + staff.spacing)
+    sharp = staff.note(66, 0)
+    flat = staff.note(66, 0, flats=True)
+    assert (sharp[-1].text, flat[-1].text) == ("♯", "♭")
+    assert flat[-2].get_y() - sharp[-2].get_y() == pytest.approx(staff.spacing / 2)
+
+
+def test_notation_rejects_invalid_columns_and_pitches():
+    staff = TrebleStaff(columns=2)
+    for column in (-1, 2):
+        with pytest.raises(ValueError, match="Column"):
+            staff.note(60, column)
+    for pitch in (-1, 128):
+        with pytest.raises(ValueError, match="MIDI"):
+            staff.note(pitch, 0)
