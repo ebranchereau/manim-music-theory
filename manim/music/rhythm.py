@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from itertools import groupby
 from math import isclose, isfinite
 from typing import TYPE_CHECKING, Any, Literal
@@ -21,7 +21,7 @@ from manim.utils.color import ParsableManimColor
 from manim.utils.rate_functions import linear
 
 from .palette import BLUE
-from .tab import TabSystem
+from .tab import TabSystem, _tab_header
 from .theory import GuitarNote
 from .zoom import _Layer
 
@@ -37,7 +37,7 @@ _DOTTED = (36, 18, 9)
 class _Column:
     start: int
     ticks: int
-    notes: tuple[GuitarNote, ...]
+    notes: tuple[GuitarNote | int, ...]
     onset: int
     tied: bool
 
@@ -49,7 +49,7 @@ def _ticks(beats):
     return value
 
 
-def _columns(timeline):
+def _columns(timeline, *, guitar_only=True):
     bar = _ticks(timeline.bar_beats)
     columns = []
     expected = 0
@@ -66,14 +66,14 @@ def _columns(timeline):
             raise ValueError(
                 "Use contiguous notes, explicit rests and equal lengths within chords"
             )
-        if any(
+        if guitar_only and any(
             e.note is not None and not isinstance(e.note, GuitarNote) for e in group
         ):
             raise ValueError("Tab requires guitar positions")
         notes = tuple(e.note for e in group if e.note is not None)
         if len(group) > 1 and len(notes) != len(group):
             raise ValueError("Do not combine a rest with other events")
-        if len({n.string for n in notes}) != len(notes):
+        if guitar_only and len({n.string for n in notes}) != len(notes):
             raise ValueError("A chord can use each string only once")
         if duration != 4 and duration % 3:
             raise ValueError("Use sixteenths or eighth-note triplets")
@@ -105,6 +105,46 @@ def _columns(timeline):
             ):
                 raise ValueError("Group eighth-note triplets in threes on a beat")
     return columns
+
+
+def _voice_grid(timeline, *, guitar_only):
+    """Keep durations per voice and use their union only for horizontal spacing."""
+    if not any(event.voice for event in timeline.events):
+        parts = _columns(timeline, guitar_only=guitar_only)
+        return (parts,), parts
+    starts = sorted({_ticks(e.start) for e in timeline.events})
+    onset = {start: i for i, start in enumerate(starts)}
+    voices = []
+    columns = {}
+    busy = {}
+    if guitar_only:
+        for event in timeline.events:
+            if isinstance(event.note, GuitarNote):
+                string = event.note.string
+                if busy.get(string, 0) > _ticks(event.start):
+                    raise ValueError("Overlapping voices cannot share a guitar string")
+                busy[string] = _ticks(event.end)
+    for voice in range(2):
+        events = tuple(e for e in timeline.events if e.voice == voice)
+        if not events or _ticks(max(e.end for e in events)) != _ticks(timeline.beats):
+            raise ValueError("Fill both voices to the same length with explicit rests")
+        part = replace(timeline, events=events)
+        offsets = sorted({_ticks(e.start) for e in events})
+        line = []
+        for c in _columns(part, guitar_only=guitar_only):
+            cell = replace(c, onset=onset[offsets[c.onset]])
+            line.append(cell)
+            columns.setdefault(c.start, []).append(cell)
+        voices.append(line)
+    grid = []
+    ticks = sorted(columns)
+    for t, end in zip(ticks, [*ticks[1:], _ticks(timeline.beats)], strict=True):
+        cells = columns[t]
+        notes = tuple(n for c in cells for n in c.notes)
+        grid.append(
+            _Column(t, end - t, notes, onset.get(t, cells[0].onset), t not in onset)
+        )
+    return tuple(voices), grid
 
 
 def _stroke(points, color, width):
@@ -152,8 +192,160 @@ def _rest(ticks, gap, ink, width):
     return mark.scale_to_fit_height(1.74 * gap)
 
 
-class RhythmTab(TabSystem):
-    """One rhythmic voice in a fixed meter, using the same beat clock as MusicScene.
+class _Window:
+    """Shared local coordinates for scrolling five- and six-line systems."""
+
+    _first_number = None
+
+    def _setup_window(
+        self,
+        length,
+        spacing,
+        header_width,
+        bar_padding,
+        window_beats,
+        cursor_anchor,
+        edge_fade,
+        ease_beats,
+    ):
+        self.window_beats = self._total_beats if window_beats is None else window_beats
+        if (
+            not isfinite(self.window_beats)
+            or self.window_beats <= 0
+            or not 0 < cursor_anchor < 1
+        ):
+            raise ValueError(
+                "Use a positive window and a cursor anchor between zero and one"
+            )
+        if any(not isfinite(x) or x < 0 for x in (edge_fade, ease_beats)):
+            raise ValueError("Use finite nonnegative fade and easing widths")
+        self.cursor_anchor = cursor_anchor
+        self.edge_fade = edge_fade
+        self.ease_beats = ease_beats
+        self.scrolling = self.window_beats < self._total_beats
+        self._offset = 0
+        self._header_width = header_width
+        if length <= self._header_width + 2 * spacing:
+            raise ValueError("Provide enough width for the header and notes")
+        self._length = length
+        full = self._header_width + (length - self._header_width) * max(
+            1, self._total_beats / self.window_beats
+        )
+        # Keep equal beat distances when scrolling, even across a subdivision
+        # change. Leave a small lead-in before the first downbeat.
+        if self.scrolling:
+            full += bar_padding * spacing
+        self._full_length = full
+        self._moving = []
+
+    def _trim_lines(self):
+        for line in self.lines:
+            start = line.get_start()
+            line.put_start_and_end_on(start, start + self._length * RIGHT)
+        delta = (self._full_length - self._length) * RIGHT
+        self.end_bar.shift(-delta)
+        self.shift(delta / 2)
+
+    def _layout(self, durations, bars, length, spacing, header_width):
+        if not self.scrolling:
+            return super()._layout(durations, bars, length, spacing, header_width)
+        indent = self.bar_padding * spacing
+        step = (self._length - header_width) / self.window_beats
+        self._locations = [
+            (header_width + indent + step * col.start / 12) / length
+            for col in self.parts
+        ]
+        positions = [0]
+        for i, col in enumerate(self.parts):
+            if col.start and col.start % self._bar_ticks == 0:
+                gap = min(indent, step * self.parts[i - 1].ticks / 24)
+                positions.append(self._locations[i] * length - gap)
+        self._bar_positions = positions
+        return positions
+
+    def _raw(self, eighth):
+        return (
+            np.interp(eighth, self.onsets, [*self._locations, 1.0]) * self._full_length
+        )
+
+    def _visible_fraction(self, x):
+        return (
+            np.clip(x - self._offset, self._header_width, self._length) / self._length
+        )
+
+    def _fraction(self, column):
+        fraction = super()._fraction(column)
+        if not self._moving:
+            return fraction
+        return self._visible_fraction(fraction * self._full_length)
+
+    def playhead(self, eighth):
+        if not self.scrolling:
+            return super().playhead(eighth)
+        first, last = self.lines[0], self.lines[-1]
+        return (
+            first.get_start() + last.get_start()
+        ) / 2 + first.get_vector() * self._visible_fraction(self._raw(eighth))
+
+    def seek(self, beat: float):
+        """Place the window at a quarter-note beat. No audio or scene required."""
+        if not isfinite(beat):
+            raise ValueError("Beat must be finite")
+        if not self.scrolling:
+            return self
+        self._beat = beat
+        left, right = self._header_width, self._length
+        anchor = left + self.cursor_anchor * (right - left)
+        travel = self._full_length - right
+        x = self._raw(beat * 2) - anchor
+        # Round both corners of the stop/track/stop motion. Ease the window,
+        # never the music clock or the cursor relative to its note.
+        ramp = min(
+            self.ease_beats * (right - left) / self.window_beats,
+            travel / 2,
+            max(0, anchor - self._raw(0)),
+            right - anchor,
+        )
+        self._offset = np.clip(x, 0, travel)
+        if abs(x) < ramp:
+            self._offset = (x + ramp) ** 2 / (4 * ramp)
+        elif abs(travel - x) < ramp:
+            self._offset = travel - (travel - x + ramp) ** 2 / (4 * ramp)
+        origin = self.lines[0].get_start()
+        axis = self.lines[0].get_vector() / right
+        down = (self.lines[-1].get_start() - origin) / (
+            (len(self.lines) - 1) * self._gap
+        )
+        left = getattr(self, "_clip_start", left)
+        fade = self.edge_fade * self._gap
+        if self._first_number is not None:
+            self._first_number.reveal(max(0, 1 - self._offset / max(fade, 1e-8)))
+        for layer, paths, lo, hi, clip, rhythm in self._moving:
+            a, b = lo - self._offset, hi - self._offset
+            # Clip long beams/ties. Fade compact glyphs as a unit so half a
+            # two-digit fret can never be mistaken for another fret.
+            distance = min(b - left, right - a) if clip else min(a - left, right - b)
+            # At either end of the phrase the window stops. Shorten the
+            # fade there so a fully visible first or last glyph stays opaque.
+            width = (
+                fade
+                if clip
+                else min(fade, max(0, lo - left), max(0, self._full_length - hi))
+            )
+            alpha = min(1, max(0, distance / width)) if width else float(distance >= 0)
+            if rhythm and not self._show_rhythm:
+                alpha = 0
+            alpha *= getattr(layer.mob, "_question_opacity", 1)
+            layer.reveal(alpha)
+            layer.mob.music_visibility = alpha
+            for part, points in paths:
+                x = np.clip(points[:, 0:1] - self._offset, left, right)
+                part.set_points(origin + x * axis - points[:, 1:2] * down)
+        return self
+
+
+class RhythmTab(_Window, TabSystem):
+    """One or two voices in a fixed meter, using the same beat clock as MusicScene.
 
     Pass window_beats to scroll. The header and six lines stay in place while
     the current beat reaches cursor_anchor, a fraction of the available width.
@@ -174,6 +366,8 @@ class RhythmTab(TabSystem):
         rest_color: ParsableManimColor | None = None,
         measure_color: ParsableManimColor | None = None,
         show_rhythm: bool = True,
+        rhythm_voice: int = 0,
+        voice_colors: Sequence[ParsableManimColor | None] | None = None,
         show_rests: bool = True,
         show_measure_numbers: bool = True,
         picking: Sequence[Literal["up", "down"] | None] | None = None,
@@ -187,12 +381,23 @@ class RhythmTab(TabSystem):
         rhythm_color: ParsableManimColor | None = None,
         stem_length: float = 1.8,
         show_header: bool = True,
+        header_spaces: float | None = None,
+        bar_padding: float = 1.24,
         length: float = 13,
         spacing: float = 0.29,
         **kwargs: Any,
     ) -> None:
         self.timeline = timeline
-        self.parts = _columns(timeline)
+        self.voice_parts, self.parts = _voice_grid(timeline, guitar_only=True)
+        if type(rhythm_voice) is not int or not 0 <= rhythm_voice < len(
+            self.voice_parts
+        ):
+            raise ValueError("Select an available rhythm_voice")
+        self.rhythm_voice = rhythm_voice
+        if voice_colors is None:
+            voice_colors = (None,) * len(self.voice_parts)
+        if len(voice_colors) != len(self.voice_parts):
+            raise ValueError("Choose one tab color per voice")
         if beam_beats is None:
             beam_beats = (
                 1.5
@@ -204,15 +409,6 @@ class RhythmTab(TabSystem):
         self.event_onsets = tuple(
             sorted({e.start * 2 for e in timeline.events} | {timeline.beats * 2})
         )
-        self.window_beats = self._total_beats if window_beats is None else window_beats
-        if (
-            not isfinite(self.window_beats)
-            or self.window_beats <= 0
-            or not 0 < cursor_anchor < 1
-        ):
-            raise ValueError(
-                "Use a positive window and a cursor anchor between zero and one"
-            )
         if (
             beam_beats not in (0.5, 1, 1.5, 2, 4)
             or any(
@@ -235,36 +431,30 @@ class RhythmTab(TabSystem):
             raise ValueError(
                 "Use 0.5, 1, 1.5, 2 or 4 beats per beam and positive mark sizes"
             )
-        self.cursor_anchor = cursor_anchor
-        self.edge_fade = edge_fade
-        self.ease_beats = ease_beats
         self._clusters = [VGroup() for _ in self.parts]
         self.beam_beats = beam_beats
         self.beam_height = beam_height
         self.stem_width = stem_width
         self.stem_length = stem_length
         self.rhythm_color = rhythm_color
-        self.scrolling = self.window_beats < self._total_beats
-        self._offset = 0
-        self._header_width = 4.1 * spacing if show_header else 0
-        if length <= self._header_width + 2 * spacing:
-            raise ValueError("Provide enough width for the header and notes")
-        self._length = length
-        full = self._header_width + (length - self._header_width) * max(
-            1, self._total_beats / self.window_beats
+        self._setup_window(
+            length,
+            spacing,
+            _tab_header(show_header, header_spaces) * spacing,
+            bar_padding,
+            window_beats,
+            cursor_anchor,
+            edge_fade,
+            ease_beats,
         )
-        # Keep equal beat distances when scrolling, even across a subdivision
-        # change. Leave a small lead-in before the first downbeat.
-        if self.scrolling:
-            full += 1.24 * spacing
-        self._full_length = full
-        self._moving = []
         self._show_rhythm = show_rhythm
         super().__init__(
             [c.ticks / 6 for c in self.parts],
-            length=full,
+            length=self._full_length,
             spacing=spacing,
             show_header=show_header,
+            header_spaces=header_spaces,
+            bar_padding=bar_padding,
             **kwargs,
         )
         self.ties = VGroup()
@@ -284,15 +474,28 @@ class RhythmTab(TabSystem):
             tie_color = self.ink
         if rest_color is None:
             rest_color = self.ink
+        frets = {
+            (c.start, n): (v, c)
+            for v, line in enumerate(self.voice_parts)
+            for c in line
+            for n in c.notes
+        }
+        last = {}
+        selected = {c.start: c for c in self.voice_parts[rhythm_voice]}
         for i, col in enumerate(self.parts):
             center = self.position(i)
             for note in col.notes:
                 glyph = self.add_fret(note, i)
                 self._clusters[i].add(glyph, self.masks[-1])
-                glyph.music_column = col.onset
-                glyph.music_interval = (col.start / 12, (col.start + col.ticks) / 12)
-                if col.tied and show_ties:
-                    prev = self.numbers[-1 - len(col.notes)]
+                voice, cell = frets[col.start, note]
+                if voice_colors[voice] is not None:
+                    glyph.set_color(voice_colors[voice])
+                glyph.music_voice = voice
+                glyph.music_column = cell.onset
+                glyph.music_interval = (cell.start / 12, (cell.start + cell.ticks) / 12)
+                prev = last.get(note)
+                last[note] = glyph
+                if cell.tied and show_ties:
                     a = prev.get_right() + spacing * (0.12 * RIGHT + 0.27 * UP)
                     b = glyph.get_left() + spacing * (-0.12 * RIGHT + 0.27 * UP)
                     if b[0] <= a[0]:
@@ -303,11 +506,12 @@ class RhythmTab(TabSystem):
                         a + tie_height * spacing * UP, b + tie_height * spacing * UP, b
                     )
                     self.ties.add(tie)
-            stroke = strokes[col.onset]
+            stroke = None if col.tied else strokes[col.onset]
             if not col.notes:
                 if stroke is not None:
                     raise ValueError("A rest cannot have a pick direction")
-                if show_rests:
+                if show_rests and col.start in selected:
+                    col = selected[col.start]
                     rest = _rest(
                         col.ticks, spacing, rest_color, 1.65 * stem_width
                     ).move_to(center)
@@ -354,22 +558,6 @@ class RhythmTab(TabSystem):
         beats = 1 if durations is None else [d / 2 for d in durations]
         return cls(MusicTimeline.from_notes(notes, beats=beats), **kwargs)
 
-    def _layout(self, durations, bars, length, spacing, header_width):
-        if not self.scrolling:
-            return super()._layout(durations, bars, length, spacing, header_width)
-        indent = 1.24 * spacing
-        step = (self._length - header_width) / self.window_beats
-        self._locations = [
-            (header_width + indent + step * col.start / 12) / length
-            for col in self.parts
-        ]
-        positions = [0]
-        for i, col in enumerate(self.parts):
-            if col.start and col.start % self._bar_ticks == 0:
-                gap = min(indent, step * self.parts[i - 1].ticks / 24)
-                positions.append(self._locations[i] * length - gap)
-        return positions
-
     def _measure_grid(self, durations):
         self.onsets = tuple(c.start / 6 for c in self.parts) + (self._total_beats * 2,)
         return [
@@ -392,6 +580,9 @@ class RhythmTab(TabSystem):
         return mark
 
     def _rhythm(self, durations):
+        parts = self.voice_parts[self.rhythm_voice]
+        grid = {c.start: i for i, c in enumerate(self.parts)}
+        indices = [grid[c.start] for c in parts]
         gap = self.spacing
         ink = self.ink if self.rhythm_color is None else self.rhythm_color
         self.stems = VGroup()
@@ -399,15 +590,15 @@ class RhythmTab(TabSystem):
         self.dots = VGroup()
         self.triplets = VGroup()
         tips = []
-        for i, c in enumerate(self.parts):
-            start = self.position(i) + 3.14 * gap * DOWN
+        for i, c in enumerate(parts):
+            start = self.position(indices[i]) + 3.14 * gap * DOWN
             tip = start + gap * self.stem_length * (0.51 if c.ticks >= 24 else 1) * DOWN
             tips.append(tip)
             if c.notes and c.ticks < 48:
                 self.stems.add(
                     Line(start, tip, color=ink, stroke_width=self.stem_width)
                 )
-                self._clusters[i].add(self.stems[-1])
+                self._clusters[indices[i]].add(self.stems[-1])
                 if c.ticks in _DOTTED:
                     self.dots.add(
                         Dot(
@@ -416,7 +607,7 @@ class RhythmTab(TabSystem):
                             color=ink,
                         )
                     )
-                    self._clusters[i].add(self.dots[-1])
+                    self._clusters[indices[i]].add(self.dots[-1])
             if c.ticks == 4 and c.start % 12 == 8:
                 mid = (tips[i - 2] + tip) / 2 + gap * 0.68 * DOWN
                 glyph = (
@@ -427,19 +618,19 @@ class RhythmTab(TabSystem):
         def eligible(k, level):
             return (
                 0 <= k < len(tips)
-                and self.parts[k].notes
-                and self.parts[k].ticks <= (9 if level == 0 else 3)
+                and parts[k].notes
+                and parts[k].ticks <= (9 if level == 0 else 3)
             )
 
         def paired(a, b, level):
             return (
                 eligible(a, level)
                 and eligible(b, level)
-                and self.parts[a].start // self._bar_ticks
-                == self.parts[b].start // self._bar_ticks
-                and self.parts[a].start % self._bar_ticks // (12 * self.beam_beats)
-                == self.parts[b].start % self._bar_ticks // (12 * self.beam_beats)
-                and (self.parts[a].ticks == 4) == (self.parts[b].ticks == 4)
+                and parts[a].start // self._bar_ticks
+                == parts[b].start // self._bar_ticks
+                and parts[a].start % self._bar_ticks // (12 * self.beam_beats)
+                == parts[b].start % self._bar_ticks // (12 * self.beam_beats)
+                and (parts[a].ticks == 4) == (parts[b].ticks == 4)
             )
 
         for level in range(2):
@@ -466,7 +657,7 @@ class RhythmTab(TabSystem):
                                 b + 0.46 * gap * UP,
                                 b + 1.12 * gap * UP,
                             )
-                            self._clusters[i].add(flag)
+                            self._clusters[indices[i]].add(flag)
                             self.beams.add(flag)
                             continue
                 beam = Rectangle(
@@ -478,7 +669,7 @@ class RhythmTab(TabSystem):
                 )
                 self.beams.add(beam.move_to((a + b) / 2))
                 if i == j:
-                    self._clusters[i].add(beam)
+                    self._clusters[indices[i]].add(beam)
         return VGroup(*self.stems, *self.beams, *self.dots, *self.triplets)
 
     def _make_window(self):
@@ -524,12 +715,7 @@ class RhythmTab(TabSystem):
                         group is self.rhythm,
                     )
                 )
-        for line in self.lines:
-            start = line.get_start()
-            line.put_start_and_end_on(start, start + self._length * RIGHT)
-        delta = (self._full_length - self._length) * RIGHT
-        self.end_bar.shift(-delta)
-        self.shift(delta / 2)
+        self._trim_lines()
 
     def _question_symbols(self, numbers, symbol, scale):
         """Give each substitute the original digit's window bounds and local frame."""
@@ -563,30 +749,6 @@ class RhythmTab(TabSystem):
         self.seek(self._beat)
         return symbols
 
-    def _raw(self, eighth):
-        return (
-            np.interp(eighth, self.onsets, [*self._locations, 1.0]) * self._full_length
-        )
-
-    def _visible_fraction(self, x):
-        return (
-            np.clip(x - self._offset, self._header_width, self._length) / self._length
-        )
-
-    def _fraction(self, column):
-        fraction = super()._fraction(column)
-        if not self._moving:
-            return fraction
-        return self._visible_fraction(fraction * self._full_length)
-
-    def playhead(self, eighth):
-        if not self.scrolling:
-            return super().playhead(eighth)
-        first, last = self.lines[0], self.lines[-1]
-        return (
-            first.get_start() + last.get_start()
-        ) / 2 + first.get_vector() * self._visible_fraction(self._raw(eighth))
-
     def set_rhythm_visible(self, visible):
         self._show_rhythm = visible
         if self.scrolling:
@@ -594,58 +756,13 @@ class RhythmTab(TabSystem):
         self._rhythm_paint.reveal(float(visible))
         return self
 
-    def seek(self, beat: float) -> RhythmTab:
-        """Place the window at a quarter-note beat. No audio or scene required."""
-        if not isfinite(beat):
-            raise ValueError("Beat must be finite")
-        if not self.scrolling:
-            return self
-        self._beat = beat
-        left, right = self._header_width, self._length
-        anchor = left + self.cursor_anchor * (right - left)
-        travel = self._full_length - right
-        x = self._raw(beat * 2) - anchor
-        # Round both corners of the stop/track/stop motion. Ease the window,
-        # never the music clock or the cursor relative to its note.
-        ramp = min(
-            self.ease_beats * (right - left) / self.window_beats,
-            travel / 2,
-            max(0, anchor - self._raw(0)),
-            right - anchor,
-        )
-        self._offset = np.clip(x, 0, travel)
-        if abs(x) < ramp:
-            self._offset = (x + ramp) ** 2 / (4 * ramp)
-        elif abs(travel - x) < ramp:
-            self._offset = travel - (travel - x + ramp) ** 2 / (4 * ramp)
-        origin = self.lines[0].get_start()
-        axis = self.lines[0].get_vector() / right
-        down = (self.lines[-1].get_start() - origin) / (5 * self._gap)
-        fade = self.edge_fade * self._gap
-        self._first_number.reveal(max(0, 1 - self._offset / max(fade, 1e-8)))
-        for layer, paths, lo, hi, clip, rhythm in self._moving:
-            a, b = lo - self._offset, hi - self._offset
-            # Clip long beams/ties. Fade compact glyphs as a unit so half a
-            # two-digit fret can never be mistaken for another fret.
-            distance = min(b - left, right - a) if clip else min(a - left, right - b)
-            alpha = min(1, max(0, distance / fade)) if fade else float(distance >= 0)
-            if rhythm and not self._show_rhythm:
-                alpha = 0
-            alpha *= getattr(layer.mob, "_question_opacity", 1)
-            layer.reveal(alpha)
-            layer.mob.music_visibility = alpha
-            for part, points in paths:
-                x = np.clip(points[:, 0:1] - self._offset, left, right)
-                part.set_points(origin + x * axis - points[:, 1:2] * down)
-        return self
 
-
-class ScrollTab(Animation):
+class _Scroll(Animation):
     """Move a RhythmTab through a beat range, following the tempo map."""
 
     def __init__(
         self,
-        tab: RhythmTab,
+        tab,
         *,
         start: float = 0,
         end: float | None = None,
@@ -669,3 +786,7 @@ class ScrollTab(Animation):
     def interpolate_mobject(self, alpha):
         t = self.get_sub_alpha(alpha, 0, 1)
         self.mobject.seek(self.timeline.beat_at(self.start_time + t * self.span))
+
+
+class ScrollTab(_Scroll):
+    """Move a RhythmTab through a beat range, following the tempo map."""

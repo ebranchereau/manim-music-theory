@@ -36,6 +36,7 @@ from .production import AnimatedSubtitles, Narration
 from .progression import ChordProgression, VoiceLeading
 from .review import PracticeTake, TakePlot
 from .rhythm import RhythmTab, ScrollTab
+from .staff import RhythmStaff, ScoreRows, ScrollScore
 from .tab import TabSystem
 from .theory import STANDARD_TUNING, GuitarNote
 from .timing import MusicEvent, MusicTimeline, _positive
@@ -72,7 +73,7 @@ class _FollowMusic(Animation):
         self,
         timeline: MusicTimeline,
         board: Fretboard | None,
-        tab: TabSystem | None,
+        tab: TabSystem | RhythmStaff | ScoreRows | None,
         metronome: Metronome | None,
         *,
         marker_size: float = 1,
@@ -97,7 +98,7 @@ class _FollowMusic(Animation):
                     {e.start for e in timeline.events} | {timeline.beats}
                 )
             ) != getattr(tab, "event_onsets", tab.onsets):
-                raise ValueError("Tab onsets must match the music timeline")
+                raise ValueError("Tab or score onsets must match the music timeline")
             if show_cursor:
                 self.cursor = tab.get_cursor(**(cursor_config or {}))
                 layer.add(self.cursor)
@@ -342,7 +343,11 @@ class MusicScene(Scene):
         | Iterable[GuitarNote | int | None],
         *animations: Any,
         board: Fretboard | None = None,
-        tab: TabSystem | None = None,
+        tab: TabSystem | ScoreRows | None = None,
+        score: RhythmStaff | ScoreRows | None = None,
+        score_color=BRASS,
+        score_cursor_config: dict[str, Any] | None = None,
+        show_score_cursor: bool | None = None,
         metronome: Metronome | None = None,
         link: MusicLink | None = None,
         hand: FingeringHand | None = None,
@@ -372,6 +377,8 @@ class MusicScene(Scene):
         to pulse marked pitches across diagrams, and tab for a moving cursor. A boxed scale
         uses its guitar positions, an unboxed scale plays one ascending pass,
         and a Chord sounds simultaneously. For rhythmic control pass a timeline.
+        Pass score to track a RhythmStaff. Set score_color=None to disable
+        note highlights or show_score_cursor=False to hide its line.
         A windowed RhythmTab scrolls automatically. Set show_cursor=False
         to hide the playhead or pass color and stroke_width in cursor_config.
         The string follows one voice and a phase dial compares simultaneous
@@ -430,6 +437,26 @@ class MusicScene(Scene):
                     timeline, directions=getattr(tab, "directions", None)
                 )
             )
+        if score is not None:
+            if score.scrolling:
+                actions.append(ScrollScore(score, timeline=timeline))
+            actions.append(
+                _FollowMusic(
+                    timeline,
+                    None,
+                    score,
+                    None,
+                    show_cursor=show_cursor
+                    if show_score_cursor is None
+                    else show_score_cursor,
+                    cursor_config={
+                        **(cursor_config or {}),
+                        **(score_cursor_config or {}),
+                    },
+                )
+            )
+            if score_color is not None and (link is None or score not in link.views):
+                actions.append(MusicLink(score, color=score_color).follow(timeline))
         if link is not None:
             actions.append(link.follow(timeline))
         if any(m is not None for m in (board, tab, metronome)):

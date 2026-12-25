@@ -146,6 +146,19 @@ def _treble_clef(color: ParsableManimColor) -> VGroup:
     )
 
 
+def _staff_pitch(midi, flats=False, spelling=None):
+    name = pitch_name(midi, flats=flats)
+    if spelling is not None:
+        name = _pitch_name(spelling)
+        if _pitch_class(name) != midi % 12:
+            raise ValueError("Spelling does not match the pitch")
+    # The written letter determines the octave even for B# and Cb.
+    natural = midi - name.count("#") + name.count("b")
+    # Half-spaces relative to B4, the middle line.
+    steps = (natural // 12 - 5) * 7 + "CDEFGAB".index(name[0]) - 6
+    return name, steps
+
+
 class TrebleStaff(_Staff):
     """Five lines with a treble clef and individually drawn quarter notes.
 
@@ -164,9 +177,11 @@ class TrebleStaff(_Staff):
         **kwargs: Any,
     ) -> None:
         super().__init__(5, columns, length, spacing, line_color, **kwargs)
-        clef = _treble_clef(clef_color).scale(spacing, about_point=ORIGIN)
+        self.clef = _treble_clef(clef_color).scale(spacing, about_point=ORIGIN)
         self.add(
-            clef.shift(self.lines[3].get_start() + length * self._header / 2 * RIGHT)
+            self.clef.shift(
+                self.lines[3].get_start() + length * self._header / 2 * RIGHT
+            )
         )
 
     def note(
@@ -182,16 +197,8 @@ class TrebleStaff(_Staff):
         sounding = midi
         if isinstance(midi, GuitarNote):
             midi = midi.midi + 12
-        name = pitch_name(midi, flats=flats)
-        if spelling is not None:
-            name = _pitch_name(spelling)
-            if _pitch_class(name) != midi % 12:
-                raise ValueError("Spelling does not match the pitch")
-            flats = "b" in name
-        # The written letter determines the octave even for B# and Cb.
-        natural = midi - name.count("#") + name.count("b")
-        # Half-spaces relative to B4, the middle line.
-        steps = (natural // 12 - 5) * 7 + "CDEFGAB".index(name[0]) - 6
+        name, steps = _staff_pitch(midi, flats, spelling)
+        flats = "b" in name
         gap = self.spacing
         middle = self.position(column)
         center = middle + steps * gap / 2 * UP

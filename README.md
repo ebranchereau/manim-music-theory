@@ -164,6 +164,15 @@ uv run --locked python -m manim -qh example_scenes/phase_seven.py MissingNote
 uv run --locked python -m manim -qh example_scenes/phase_seven_feedback.py ListenAndCheck
 ```
 
+## Read a score and guitar tab together
+
+[ReadThePhrase](example_scenes/phase_eight.py) follows the same A minor pentatonic phrase on a treble staff, guitar tab, fretboard and piano. [ReadTwoVoices](example_scenes/phase_eight.py) adds independent melody and bass parts in D major. Use `score, tab = music.to_score_tab(key="D", window_beats=6)` for a moving window or `bars_per_line=2` for a fixed page. Pass both views to `self.perform(music, score=score, tab=tab)`. The [Phase 8 guide](PHASE_EIGHT.md) covers key signatures, line breaks, timing and styling.
+
+```sh
+uv run --locked python -m manim -qh example_scenes/phase_eight.py ReadThePhrase
+uv run --locked python -m manim -qh example_scenes/phase_eight.py ReadTwoVoices
+```
+
 ## Produce a captioned lesson
 
 The [octave scene](example_scenes/phase_six.py) adapts one lesson to landscape and portrait. [Phase 6](PHASE_SIX.md) explains how to time visuals to recordings, beats or SRT captions, reuse the layout and export a transparent overlay.
@@ -429,7 +438,7 @@ Save this as `find_c.py` and run `uv run --locked python -m manim -ql find_c.py 
 
 Place and scale each diagram before making its markers. The returned markers are independent Manim objects, so you can animate them separately or add them to the diagram to move them together.
 
-The fretboard supports six-string tunings. The treble staff draws individual quarter notes. Run the [music tests](tests/module/test_music.py) with `uv run --locked --extra midi --extra scores python -m pytest -q -o addopts= tests/module/test_music*.py tests/module/test_fret_zoom.py tests/module/test_clef_creature.py tests/module/test_tab_system.py tests/module/test_guitar_techniques.py tests/module/test_lighting_layers.py`.
+The fretboard supports six-string tunings. The treble staff supports individual quarter notes and measured rhythmic systems. Run the [music tests](tests/module/test_music.py) with `uv run --locked --extra midi --extra scores python -m pytest -q -o addopts= tests/module/test_music*.py tests/module/test_fret_zoom.py tests/module/test_clef_creature.py tests/module/test_tab_system.py tests/module/test_guitar_techniques.py tests/module/test_lighting_layers.py`.
 
 <details>
 <summary>Original Manim Community README, installation and licenses</summary>

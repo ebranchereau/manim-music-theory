@@ -10,7 +10,7 @@ from dataclasses import dataclass, field, replace
 from itertools import groupby
 from math import isfinite
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from manim.animation.animation import Animation, Wait, prepare_animation
 from manim.animation.composition import Succession
@@ -19,6 +19,9 @@ from manim.utils.rate_functions import smoothstep
 from .tab import TabSystem
 from .theory import GuitarNote, _midi_class
 from .tuning import PitchCurve, Temperament, _cents
+
+if TYPE_CHECKING:
+    from .staff import RhythmStaff, ScoreRows
 
 
 def _positive(value: float, name: str) -> float:
@@ -54,6 +57,7 @@ class MusicEvent:
     stroke: str | None = None
     delay: float = 0
     cents: float | PitchCurve = 0
+    voice: int = 0
 
     @property
     def attack(self) -> float:
@@ -61,6 +65,8 @@ class MusicEvent:
         return self.start + self.delay
 
     def __post_init__(self) -> None:
+        if type(self.voice) is not int or self.voice not in (0, 1):
+            raise ValueError("Choose voice 0 (upper) or 1 (lower)")
         if self.note is not None and not isinstance(self.note, GuitarNote):
             _midi_class(self.note)
         if not isinstance(self.cents, PitchCurve):
@@ -171,6 +177,26 @@ class MusicTimeline:
             events.append(event)
             start = event.end
         return cls(tuple(events), **kwargs)
+
+    @classmethod
+    def from_voices(cls, upper: MusicTimeline, lower: MusicTimeline) -> MusicTimeline:
+        """Combine two single-voice parts using the upper part's tempo map."""
+        if (upper.beats_per_bar, upper.beat_unit) != (
+            lower.beats_per_bar,
+            lower.beat_unit,
+        ):
+            raise ValueError("Both voices must have the same meter")
+        if abs(upper.beats - lower.beats) > 1e-8:
+            raise ValueError("Both voices must have the same length, including rests")
+        events = []
+        for voice, part in enumerate((upper, lower)):
+            if len({event.voice for event in part.events}) != 1:
+                raise ValueError("Pass one voice per part")
+            # Equal triplet and quarter-note boundaries must share one onset.
+            events.extend(
+                replace(e, voice=voice, start=round(e.start, 12)) for e in part.events
+            )
+        return replace(upper, events=tuple(events))
 
     def retune(self, temperament: Temperament) -> MusicTimeline:
         """Return a new performance, preserving timing, locations and bends."""
@@ -318,6 +344,55 @@ class MusicTimeline:
             raise ValueError("Too many guitar positions")
         return replace(self, events=tuple(events))
 
+    def to_score(
+        self, *, bars_per_line=None, line_gap=0.65, **kwargs: Any
+    ) -> RhythmStaff | ScoreRows:
+        """Engrave a treble staff. Use bars_per_line to wrap at bar lines."""
+        from .staff import RhythmStaff, _wrap
+
+        if bars_per_line is not None:
+            return _wrap(self, bars_per_line, line_gap, kwargs)
+        return RhythmStaff(self, **kwargs)
+
+    def to_score_tab(
+        self,
+        *,
+        key=None,
+        window_beats=None,
+        gap=0.3,
+        bars_per_line=None,
+        line_gap=0.65,
+        score_config=None,
+        tab_config=None,
+    ) -> tuple[RhythmStaff, TabSystem] | tuple[ScoreRows, ScoreRows]:
+        """Stack a treble staff above aligned tab, reserving room for the signature."""
+        from manim.constants import UP
+
+        from .staff import _header_spaces, _wrap
+
+        if not isfinite(gap) or gap < 0:
+            raise ValueError("Choose a finite nonnegative gap")
+        staff = {"key": key, **(score_config or {})}
+        tab_options = {
+            "show_rhythm": False,
+            "bar_padding": 2.25,
+            "window_beats": window_beats,
+            **(tab_config or {}),
+        }
+        if bars_per_line is not None:
+            return _wrap(self, bars_per_line, line_gap, staff, tab_options, gap)
+        spacing = _positive(tab_options.get("spacing", 0.29), "Tab spacing")
+        gap_size = staff.get("spacing") or 0.9 * spacing
+        header = _header_spaces(**staff) * gap_size / spacing
+        tab_options.setdefault(
+            "header_spaces",
+            max(header, 4.1 if tab_options.get("show_header", True) else 0),
+        )
+        tab = self.to_tab(**tab_options)
+        score = self.to_score(tab=tab, **staff)
+        score.shift((tab.get_top()[1] + gap - score.get_bottom()[1]) * UP)
+        return score, tab
+
     def to_tab(
         self,
         *,
@@ -325,7 +400,7 @@ class MusicTimeline:
         window_beats: float | None = None,
         **kwargs: Any,
     ) -> TabSystem:
-        """Engrave one rhythmic voice, grouping simultaneous notes as chords.
+        """Engrave guitar voices, grouping simultaneous notes in each part as chords.
 
         Existing eighth, quarter and half-note phrases keep their original
         spacing. Set extended=True for more rhythm options or window_beats
@@ -334,6 +409,8 @@ class MusicTimeline:
         from .rhythm import RhythmTab
 
         rhythm_options = {
+            "rhythm_voice",
+            "voice_colors",
             "cursor_anchor",
             "edge_fade",
             "ease_beats",
@@ -359,6 +436,7 @@ class MusicTimeline:
             kwargs.setdefault("picking", self.picking)
         if (
             extended
+            or any(e.voice for e in self.events)
             or (self.beats_per_bar, self.beat_unit) != (4, 4)
             or window_beats is not None
             or rhythm_options.intersection(kwargs)

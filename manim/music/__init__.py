@@ -46,6 +46,7 @@ from .progression import ChordProgression, VoiceLeading
 from .quiz import AnswerChoices, EarQuestion
 from .review import NoteResult, PracticeTake, TakePlot
 from .rhythm import RhythmTab, ScrollTab
+from .staff import DrawScore, EraseScore, RhythmStaff, ScoreRows, ScrollScore
 from .tab import TabSystem
 from .tab_animations import DrawTab, EraseTab, MoveTabCursor
 from .techniques import Bend, HammerOn, PullOff, Slide, Vibrato
@@ -149,5 +150,10 @@ __all__ = [
     "EraseTab",
     "MoveTabCursor",
     "TrebleStaff",
+    "RhythmStaff",
+    "DrawScore",
+    "EraseScore",
+    "ScrollScore",
+    "ScoreRows",
     "pitch_name",
 ]

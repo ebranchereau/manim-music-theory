@@ -33,6 +33,9 @@ class DrawTab(Succession):
     """Trace the strings, then reveal headers, masked fret numbers and rhythm."""
 
     def __init__(self, tab: TabSystem, **kwargs: Any) -> None:
+        if hasattr(tab, "row_starts"):
+            super().__init__(*(DrawTab(row) for row in tab), **kwargs)
+            return
         marks = [
             Write(_header_and_bars(tab), stroke_width=1.2, run_time=0.72),
         ]
@@ -66,6 +69,9 @@ class EraseTab(Succession):
     """Clear the notation before retracting the strings."""
 
     def __init__(self, tab: TabSystem, **kwargs: Any) -> None:
+        if hasattr(tab, "row_starts"):
+            super().__init__(*(EraseTab(row) for row in reversed(tab)), **kwargs)
+            return
         super().__init__(
             FadeOut(
                 _header_and_bars(tab),
