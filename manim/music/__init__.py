@@ -43,6 +43,7 @@ from .production import (
     lesson_config,
 )
 from .progression import ChordProgression, VoiceLeading
+from .pulse import FollowRhythm, RhythmGrid, RhythmPattern, RhythmWheel
 from .quiz import AnswerChoices, EarQuestion
 from .review import NoteResult, PracticeTake, TakePlot
 from .rhythm import RhythmTab, ScrollTab
@@ -75,6 +76,10 @@ __all__ = [
     "ZoomKeyboard",
     "PianoRoll",
     "ScrollPianoRoll",
+    "RhythmWheel",
+    "RhythmGrid",
+    "RhythmPattern",
+    "FollowRhythm",
     "ChordProgression",
     "VoiceLeading",
     "TransformScale",

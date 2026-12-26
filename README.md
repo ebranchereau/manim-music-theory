@@ -184,6 +184,15 @@ uv run --locked python -m manim -qh example_scenes/phase_nine.py HandsTogether
 uv run --locked python -m manim -qh example_scenes/phase_nine.py MirrorMotion
 ```
 
+## Compare two rhythms
+
+The [rhythm lessons](example_scenes/phase_ten.py) pair a wheel and bouncing markers with a keyboard or fretboard. Use `MusicTimeline.polyrhythm(3, 2)` for even pulses or `RhythmPattern.from_groups(3, 3, 2).to_timeline(64)` for unequal groups. Turn any phrase into diagrams with `music.to_rhythm_wheel()` and `music.to_rhythm_grid(bounce_height=0.4)`. The [Phase 10 guide](PHASE_TEN.md) covers custom counts, swing, accents and separate instruments.
+
+```sh
+uv run --locked python -m manim -qh example_scenes/phase_ten.py ThreeAgainstTwo
+uv run --locked python -m manim -qh example_scenes/phase_ten.py FourAgainstThree FiveAgainstFour SevenAgainstFive ThreeThreeTwo
+```
+
 ## Produce a captioned lesson
 
 The [octave scene](example_scenes/phase_six.py) adapts one lesson to landscape and portrait. [Phase 6](PHASE_SIX.md) explains how to time visuals to recordings, beats or SRT captions, reuse the layout and export a transparent overlay.

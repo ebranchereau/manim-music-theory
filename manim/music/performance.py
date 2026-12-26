@@ -20,6 +20,7 @@ from .audio import (
     AudioTrack,
     HarmonicTone,
     Instrument,
+    InstrumentSpec,
     InstrumentTrack,
     _audio_path,
     render_audio,
@@ -34,6 +35,7 @@ from .palette import BRASS, SLATE, STAGE
 from .practice import PracticeLoop, PracticePass
 from .production import AnimatedSubtitles, Narration
 from .progression import ChordProgression, VoiceLeading
+from .pulse import RhythmGrid, RhythmWheel
 from .review import PracticeTake, TakePlot
 from .rhythm import RhythmTab, ScrollTab
 from .roll import PianoRoll
@@ -277,7 +279,7 @@ class MusicScene(Scene):
         *,
         cues: Callable[[PracticePass], Iterable[Any]] | None = None,
         metronome: Metronome | None = None,
-        instrument: Instrument | HarmonicTone | str | None = Instrument.GUITAR,
+        instrument: InstrumentSpec | None = Instrument.GUITAR,
         parts: Iterable[InstrumentTrack] = (),
         accents: Iterable[int] = (0,),
         click_volume: float = 0.25,
@@ -299,7 +301,7 @@ class MusicScene(Scene):
                 "Set click on each PracticeRound and count_click on the loop"
             )
         backing, accents = tuple(parts), tuple(accents)
-        for key in ("tracks", "analyzers"):
+        for key in ("tracks", "analyzers", "rhythm_views"):
             if key in performance:
                 performance[key] = tuple(performance[key])
         for step in loop.passes(speed=self._speed(speed)):
@@ -347,6 +349,7 @@ class MusicScene(Scene):
         tab: TabSystem | ScoreRows | None = None,
         score: RhythmStaff | GrandStaff | ScoreRows | None = None,
         roll: PianoRoll | None = None,
+        rhythm_views: Iterable[RhythmWheel | RhythmGrid] = (),
         highlight_roll_keys: bool = True,
         score_color=BRASS,
         score_cursor_config: dict[str, Any] | None = None,
@@ -365,7 +368,7 @@ class MusicScene(Scene):
         accents: Iterable[int] = (0,),
         parts: Iterable[InstrumentTrack] = (),
         temperament: Temperament | None = None,
-        instrument: Instrument | HarmonicTone | str | None = Instrument.GUITAR,
+        instrument: InstrumentSpec | None = Instrument.GUITAR,
         string: VibratingString | None = None,
         phase_dial: PhaseDial | None = None,
         analyzers: Iterable[
@@ -383,6 +386,8 @@ class MusicScene(Scene):
         Pass score to track a RhythmStaff, GrandStaff or ScoreRows. Set score_color=None to disable
         note highlights or show_score_cursor=False to hide its line.
         Pass roll for falling piano notes and automatic keyboard highlighting.
+        Pass rhythm_views to synchronize rhythm wheels and count grids.
+        For separate upper and lower sounds, use instrument=("piano", "bass").
         Set highlight_roll_keys=False to leave the underlying keys unchanged.
         A windowed RhythmTab scrolls automatically. Set show_cursor=False
         to hide the playhead or pass color and stroke_width in cursor_config.
@@ -419,15 +424,22 @@ class MusicScene(Scene):
         factor = self._speed(speed)
         duration = timeline.duration / factor
         actions = list(animations)
+        actions.extend(view.follow(timeline) for view in rhythm_views)
         if string is not None or phase_dial is not None:
             tuned = timeline if temperament is None else timeline.retune(temperament)
             if string is not None:
                 actions.append(string.follow(tuned, speed=factor))
             if phase_dial is not None:
+
+                def tuning_for(sound):
+                    return (
+                        sound.reference_hz if isinstance(sound, HarmonicTone) else 440
+                    )
+
                 reference = (
-                    instrument.reference_hz
-                    if isinstance(instrument, HarmonicTone)
-                    else 440
+                    tuple(map(tuning_for, instrument))
+                    if isinstance(instrument, tuple)
+                    else tuning_for(instrument)
                 )
                 actions.append(
                     phase_dial.follow(tuned, speed=factor, reference_hz=reference)

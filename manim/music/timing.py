@@ -22,6 +22,7 @@ from .tuning import PitchCurve, Temperament, _cents
 
 if TYPE_CHECKING:
     from .piano import PianoKeyboard
+    from .pulse import RhythmGrid, RhythmWheel
     from .roll import PianoRoll
     from .staff import GrandStaff, RhythmStaff, ScoreRows
 
@@ -185,6 +186,59 @@ class MusicTimeline:
         return cls(tuple(events), **kwargs)
 
     @classmethod
+    def polyrhythm(
+        cls,
+        upper: int = 3,
+        lower: int = 2,
+        *,
+        notes: Sequence[int | GuitarNote] = (67, 48),
+        velocities: Sequence[float] = (0.85, 0.9),
+        gate: float = 1,
+        beats_per_bar: int = 3,
+        beat_unit: int = 4,
+        bpm: float = 60,
+        tempo_changes: Iterable[tuple[float, float]] = (),
+    ) -> MusicTimeline:
+        """Divide one measure into two independent, evenly spaced pulse trains.
+
+        Gate is the sounding fraction of each interval. Short notes leave
+        explicit rests so each hand still spans the entire measure.
+        """
+        if any(type(n) is not int or n < 1 for n in (upper, lower, beats_per_bar)):
+            raise ValueError("Pulse counts and beats per bar must be positive integers")
+        if type(beat_unit) is not int or beat_unit not in (2, 4, 8, 16):
+            raise ValueError("Use a meter denominator of 2, 4, 8 or 16")
+        if len(notes) != 2 or None in notes or len(velocities) != 2:
+            raise ValueError("Give each voice a note and velocity")
+        if not 0 < gate <= 1:
+            raise ValueError("Gate must be positive and at most one")
+        bar = beats_per_bar * 4 / beat_unit
+        events = []
+        for voice, count in enumerate((upper, lower)):
+            for i in range(count):
+                start = bar * i / count
+                end = bar * (i + 1) / count
+                length = (end - start) * gate
+                events.append(
+                    MusicEvent(
+                        notes[voice], start, length, velocities[voice], voice=voice
+                    )
+                )
+                if gate < 1:
+                    events.append(
+                        MusicEvent(
+                            None, start + length, end - (start + length), voice=voice
+                        )
+                    )
+        return cls(
+            tuple(events),
+            bpm=bpm,
+            beats_per_bar=beats_per_bar,
+            beat_unit=beat_unit,
+            tempo_changes=tuple(tempo_changes),
+        )
+
+    @classmethod
     def from_voices(cls, upper: MusicTimeline, lower: MusicTimeline) -> MusicTimeline:
         """Combine two single-voice parts using the upper part's tempo map."""
         if (upper.beats_per_bar, upper.beat_unit) != (
@@ -248,6 +302,40 @@ class MusicTimeline:
                 events.append(MusicEvent(None, cursor, end - cursor, voice=voice))
         if not events:
             raise ValueError("The timeline contains no notes to assign")
+        return replace(self, events=tuple(events))
+
+    def swing(self, ratio: float = 2 / 3, *, subdivision: float = 0.5) -> MusicTimeline:
+        """Change the first subdivision's share of each complete pair in beats.
+
+        Keep the tempo map and phrase duration. Map attacks, releases and delayed
+        strums together so adjacent notes still meet at the same time.
+        """
+        if not 0 < ratio < 1:
+            raise ValueError("Swing ratio must be between zero and one")
+        pair = 2 * _positive(subdivision, "Subdivision")
+        if ratio == 0.5:
+            return self
+        length = self.beats
+
+        def warp(beat):
+            index, within = divmod(beat, pair)
+            if (index + 1) * pair > length + 1e-10 or beat == length:
+                return beat
+            if within <= subdivision:
+                return index * pair + 2 * ratio * within
+            return (index + 1) * pair - 2 * (1 - ratio) * (pair - within)
+
+        events = []
+        for event in self.events:
+            start = warp(event.start)
+            events.append(
+                replace(
+                    event,
+                    start=start,
+                    beats=warp(event.end) - start,
+                    delay=warp(event.attack) - start,
+                )
+            )
         return replace(self, events=tuple(events))
 
     def solo(self, voice: int) -> MusicTimeline:
@@ -406,6 +494,18 @@ class MusicTimeline:
         if next(fingers, None) is not None:
             raise ValueError("Too many guitar positions")
         return replace(self, events=tuple(events))
+
+    def to_rhythm_wheel(self, **kwargs: Any) -> RhythmWheel:
+        """Distribute this phrase's attacks around one revolution."""
+        from .pulse import RhythmWheel
+
+        return RhythmWheel(self, **kwargs)
+
+    def to_rhythm_grid(self, **kwargs: Any) -> RhythmGrid:
+        """Place attacks on parallel count lines, one for each voice."""
+        from .pulse import RhythmGrid
+
+        return RhythmGrid(self, **kwargs)
 
     def to_piano_roll(self, keyboard: PianoKeyboard, **kwargs: Any) -> PianoRoll:
         """Show the upcoming notes above an existing keyboard."""

@@ -188,10 +188,22 @@ class HarmonicTone:
         )
 
 
+_Tone = Instrument | HarmonicTone | str
+InstrumentSpec = _Tone | tuple[_Tone, _Tone]
+
+
 def _voice(instrument):
     return (
         instrument if isinstance(instrument, HarmonicTone) else Instrument(instrument)
     )
+
+
+def _instruments(spec):
+    if isinstance(spec, tuple):
+        if len(spec) != 2:
+            raise ValueError("Supply one instrument or an upper and lower pair")
+        return tuple(_voice(item) for item in spec)
+    return _voice(spec)
 
 
 @dataclass(frozen=True)
@@ -199,7 +211,7 @@ class InstrumentTrack:
     """Another instrumental part, on the lead timeline's tempo map."""
 
     music: MusicTimeline
-    instrument: Instrument | HarmonicTone | str = Instrument.BASS
+    instrument: InstrumentSpec = Instrument.BASS
     beat: float = 0
     volume: float = 0.6
 
@@ -211,13 +223,13 @@ class InstrumentTrack:
             or self.beat < 0
         ):
             raise ValueError("Track volume and offset must be finite and nonnegative")
-        object.__setattr__(self, "instrument", _voice(self.instrument))
+        object.__setattr__(self, "instrument", _instruments(self.instrument))
 
 
 def render_audio(
     timeline: MusicTimeline,
     *,
-    instrument: Instrument | HarmonicTone | str | None = Instrument.GUITAR,
+    instrument: InstrumentSpec | None = Instrument.GUITAR,
     click: bool = False,
     parts: Iterable[InstrumentTrack] = (),
     temperament: Temperament | None = None,
@@ -225,9 +237,9 @@ def render_audio(
     accents: Iterable[int] = (0,),
     speed: float = 1,
 ) -> np.ndarray:
-    """Mix a phrase into mono 48 kHz int16 PCM. Round absolute sample boundaries once."""
+    """Mix mono 48 kHz PCM. An instrument pair assigns a sound to each voice."""
     _positive(speed, "Speed")
-    voice = _voice(instrument) if instrument is not None else None
+    voice = _instruments(instrument) if instrument is not None else None
 
     def sample(beat: float) -> int:
         return round(timeline.seconds_at(beat) * SAMPLE_RATE / speed)
@@ -238,6 +250,10 @@ def render_audio(
     rng = np.random.default_rng(42)
 
     def mix(music, voice, offset, volume):
+        if isinstance(voice, tuple):
+            for index in sorted({event.voice for event in music.events}):
+                mix(music.solo(index), voice[index], offset, volume)
+            return
         if music.beats + offset > timeline.beats + 1e-8:
             raise ValueError("Each backing part must fit the lead timeline")
         if temperament is not None:

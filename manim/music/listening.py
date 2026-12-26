@@ -346,7 +346,7 @@ class PhaseDial(VGroup):
         timeline: MusicTimeline,
         *,
         speed: float = 1,
-        reference_hz: float = 440,
+        reference_hz: float | tuple[float, float] = 440,
         **kwargs: Any,
     ) -> Animation:
         return _PhaseMotion(self, timeline, speed, reference_hz, **kwargs)
@@ -355,6 +355,13 @@ class PhaseDial(VGroup):
 class _PhaseMotion(Animation):
     def __init__(self, dial, timeline, speed, reference_hz, **kwargs):
         self.duration = timeline.duration / _positive(speed, "Speed")
+        tuning = (
+            reference_hz
+            if isinstance(reference_hz, tuple)
+            else (reference_hz, reference_hz)
+        )
+        if len(tuning) != 2:
+            raise ValueError("Supply a reference pitch or a pair in voice order")
         self.pairs = []
         for _, group in groupby(timeline.events, key=lambda e: e.start):
             notes = [
@@ -375,7 +382,7 @@ class _PhaseMotion(Animation):
             if self.pairs and self.pairs[-1][1] > start + 1e-8:
                 raise ValueError("Phase pairs cannot overlap")
             voices = [
-                (e.cents, k * pitch_frequency(e.note, reference_hz=reference_hz))
+                (e.cents, k * pitch_frequency(e.note, reference_hz=tuning[e.voice]))
                 for e, k in zip(notes, dial.partials, strict=True)
             ]
             self.pairs.append((start, stop, voices))
