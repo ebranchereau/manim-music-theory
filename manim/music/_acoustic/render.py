@@ -129,6 +129,15 @@ void main() {
             ao*=.8+.2*smoothstep(0.,.9,length(max(abs(p.xy-vec2(-3.,0.))-vec2(9.,2.74),0.)));
         }
     }
+    if(kind==11) {
+        // A broad softbox reflection follows the camera across the lacquer.
+        vec3 reflection=reflect(-V,N);
+        float band=dot(reflection,normalize(vec3(.44,.8,.25)));
+        b+=ink*(.085*exp(-18.*band*band));
+        b*=1.+grain*.12*(noise(vec2(.19*p.x,4.*p.y))-.5);
+        gloss=.055;
+        rough=19.;
+    }
     if(kind==4 || kind==7) {
         float env=dot(reflect(-V,N),normalize(vec3(.12,.88,.4)));
         b*=.83+.14*smoothstep(-.4,.4,env)+.07*pow(abs(env),5.);

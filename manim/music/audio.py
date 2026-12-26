@@ -127,6 +127,57 @@ class Instrument(StrEnum):
 
 
 @dataclass(frozen=True)
+class ElectricTone:
+    """Plucked steel string sampled at a magnetic pickup, through a soft clipper.
+
+    Position is a fraction of scale length measured from the bridge. Sustain
+    is the fundamental decay time in seconds. Tone is the cabinet cutoff in Hz.
+    """
+
+    position: float = 0.19
+    humbucker: bool = False
+    drive: float = 0.38
+    sustain: float = 2.4
+    tone: float = 4300
+    volume: float = 0.7
+
+    def __post_init__(self):
+        if not 0 < self.position < 0.5 or not 0 < self.tone < SAMPLE_RATE / 2:
+            raise ValueError("Check pickup position and tone cutoff in Hz")
+        _positive(self.sustain, "Sustain")
+        if any(not isfinite(x) or x < 0 for x in (self.drive, self.volume)):
+            raise ValueError("Drive and volume must be nonnegative and finite")
+
+    def _tone(self, midi, samples, rng, *, cents=0):
+        t = np.arange(samples) / SAMPLE_RATE
+        f = pitch_frequency(midi)
+        phase = TAU * _cycles(cents, f, t, samples / SAMPLE_RATE)
+        highest = f * _max_ratio(cents)
+        wave = np.zeros_like(t)
+        for k in range(1, 31):
+            if k * highest >= SAMPLE_RATE / 2:
+                break
+            # A second adjacent coil averages out some higher partials.
+            pickup = np.sin(np.pi * k * self.position)
+            if self.humbucker:
+                pickup *= np.cos(np.pi * k * 0.0125)
+            amplitude = pickup * np.sin(0.71 * k) / k**1.15
+            wave += (
+                amplitude
+                * np.sin(k * phase)
+                * np.exp(-t * (1 / self.sustain + 0.11 * (k - 1)))
+            )
+        wave += 0.023 * rng.normal(size=samples) * np.exp(-175 * t)
+        onset = 1 - np.exp(-925 * t)
+        return onset * np.minimum(1, (t[-1] - t) / 0.052) * wave
+
+    def amplify(self, layer):
+        # Apply the amp once to the complete chord so simultaneous notes interact.
+        gain = 1 + 3 * self.drive
+        return _room(np.tanh(gain * layer) * self.volume, self.tone)
+
+
+@dataclass(frozen=True)
 class HarmonicTone:
     """An additive voice. Weights start with the fundamental, then 2f, 3f, ..."""
 
@@ -247,14 +298,14 @@ class DrumKit:
         )
 
 
-_Tone = Instrument | HarmonicTone | DrumKit | str
+_Tone = Instrument | HarmonicTone | ElectricTone | DrumKit | str
 InstrumentSpec = _Tone | tuple[_Tone, _Tone]
 
 
 def _voice(instrument):
     return (
         instrument
-        if isinstance(instrument, (HarmonicTone, DrumKit))
+        if isinstance(instrument, (HarmonicTone, ElectricTone, DrumKit))
         else Instrument(instrument)
     )
 
@@ -330,6 +381,8 @@ def render_audio(
                 )
         if voice is Instrument.GUITAR:
             layer = _room(layer, 4800)
+        elif isinstance(voice, ElectricTone):
+            layer = voice.amplify(layer)
         audio[:] += layer * volume
 
     if voice is not None:

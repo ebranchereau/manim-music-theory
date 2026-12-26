@@ -15,7 +15,7 @@ from manim.mobject.types.vectorized_mobject import VGroup
 from manim.scene.scene import Scene
 from manim.utils.rate_functions import linear, smoothstep
 
-from .acoustic import AcousticGuitar
+from .acoustic import Guitar3D
 from .acoustics import AudioWaveform, FrequencySpectrum, VibratingString
 from .audio import (
     AudioTrack,
@@ -352,7 +352,7 @@ class MusicScene(Scene):
         | VoiceLeading
         | Iterable[GuitarNote | int | None],
         *animations: Any,
-        guitar: AcousticGuitar | None = None,
+        guitar: Guitar3D | None = None,
         guitar_config: dict[str, Any] | None = None,
         strum_config: dict[str, Any] | None = None,
         board: Fretboard | None = None,
@@ -383,7 +383,7 @@ class MusicScene(Scene):
         accents: Iterable[int] = (0,),
         parts: Iterable[InstrumentTrack] = (),
         temperament: Temperament | None = None,
-        instrument: InstrumentSpec | None = Instrument.GUITAR,
+        instrument: InstrumentSpec | None = "auto",
         string: VibratingString | None = None,
         phase_dial: PhaseDial | None = None,
         analyzers: Iterable[
@@ -394,6 +394,7 @@ class MusicScene(Scene):
     ) -> None:
         """Play a phrase with optional notation, markers, recordings and parallel animations.
 
+        The default instrument follows the 3D guitar, or acoustic when omitted.
         Pass guitar for a 3D player. Use guitar_config for follow() options and
         strum_config for the strokes on a ChordDiagram or ChordProgression.
         Add the diagrams and visual metronome to the scene first. Pass link
@@ -415,6 +416,8 @@ class MusicScene(Scene):
         preserving fret and key positions. Analyzers use the generated
         mix before separate recording tracks and voiceover are added.
         """
+        if instrument == "auto":
+            instrument = guitar.instrument if guitar is not None else Instrument.GUITAR
         if guitar is None and (guitar_config or strum_config):
             raise ValueError("Supply a 3D guitar to use guitar_config or strum_config")
         if guitar is not None and isinstance(music, ChordProgression):

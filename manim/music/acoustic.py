@@ -1,4 +1,4 @@
-"""Offscreen 3D acoustic guitar for Cairo scenes, with a vector fretboard handoff."""
+"""Offscreen 3D guitar for Cairo scenes, with a vector fretboard handoff."""
 
 from __future__ import annotations
 
@@ -19,6 +19,7 @@ from manim.utils.rate_functions import linear, smooth
 from . import palette
 from ._acoustic.grip import GripTrack, grip, travel, validate_motion
 from ._acoustic.model import HOLE, string_y, wire
+from .audio import Instrument
 from .theory import GuitarNote
 
 
@@ -105,12 +106,16 @@ def _strokes(music, swing):
     return PchipInterpolator(times, [keys[t] for t in times])
 
 
-class AcousticGuitar(ImageMobject):
+class Guitar3D(ImageMobject):
     """Transparent 3D viewport with a centimetre camera and angles in radians.
 
     Use a standard Cairo scene. The player starts on the supplied chord.
     A strummed MusicTimeline drives both arms with follow().
     """
+
+    _max_frets = 20
+    _electric = None
+    instrument = Instrument.GUITAR
 
     def __init__(
         self,
@@ -146,8 +151,8 @@ class AcousticGuitar(ImageMobject):
         resolution=None,
         **kwargs,
     ):
-        if type(frets) is not int or not 12 <= frets <= 20:
-            raise ValueError("Choose 12 to 20 frets for this body")
+        if type(frets) is not int or not 12 <= frets <= self._max_frets:
+            raise ValueError(f"Choose 12 to {self._max_frets} frets for this body")
         if samples not in (0, 2, 4, 8):
             raise ValueError("Use 0, 2, 4 or 8 samples")
         if (
@@ -175,6 +180,7 @@ class AcousticGuitar(ImageMobject):
         self.fret_count = frets
         self._style = tuple(
             {
+                "electric": self._electric,
                 "top": top,
                 "sides": sides,
                 "fingerboard": fingerboard,
@@ -353,7 +359,7 @@ class AcousticGuitar(ImageMobject):
     ):
         """Play both hands. Transition is measured in beats, lift in cm."""
         if not self._player:
-            raise ValueError("Use AcousticGuitar(player=True) to follow strums")
+            raise ValueError(f"Use {type(self).__name__}(player=True) to follow strums")
         track = GripTrack(
             music,
             transition=transition,
@@ -388,6 +394,10 @@ class AcousticGuitar(ImageMobject):
             run_time=run_time,
             rate_func=rate_func,
         )
+
+
+class AcousticGuitar(Guitar3D):
+    """Hollow-body steel-string instrument with a round sound hole and rosette."""
 
 
 class _Orbit(Animation):

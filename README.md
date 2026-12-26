@@ -39,9 +39,11 @@ Render the [backbeat lesson](example_scenes/phase_eleven.py) with the following 
 uv run --locked python -m manim -qh example_scenes/phase_eleven.py BuildTheBeat
 ```
 
-## 3D acoustic guitar
+## 3D acoustic and electric guitars
 
-[Animate an acoustic guitar](ACOUSTIC_3D.md) with an optional player who changes chords and strums in time. The `AcousticChanges` example pairs numbered diagrams with a close-up of the fretting hand. Show the whole guitar, then turn its neck into a live `Fretboard`. The [two examples](example_scenes/acoustic_guitar.py) use a Cairo scene with an offscreen OpenGL 3.3 context.
+[Animate an acoustic guitar](ACOUSTIC_3D.md) with an optional player who changes chords and strums in time. The `AcousticChanges` example pairs numbered diagrams with a close-up of the fretting hand. Show the whole guitar, then turn its neck into a live `Fretboard`. The [acoustic examples](example_scenes/acoustic_guitar.py) use a Cairo scene with an offscreen OpenGL 3.3 context.
+
+[Build an electric guitar](ELECTRIC_3D.md) with one or two cutaways, configurable pickups and a matching synthesized voice. The [electric lessons](example_scenes/electric_guitar.py) use the same chord charts, player, hand close-up and fretboard transition.
 
 ## Diagram proportions
 

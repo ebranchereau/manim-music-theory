@@ -1,4 +1,4 @@
-"""Parametric acoustic guitar in centimetres. The soundboard is the XY plane."""
+"""Parametric six-string guitars in centimetres. The soundboard is the XY plane."""
 
 from __future__ import annotations
 
@@ -148,7 +148,40 @@ class Mesh:
         self.rod((x, y, z), (x, y, z + h), r, color, kind, n=n)
 
 
-def guitar(m, *, top, sides, fingerboard, binding, hardware, strings, pickguard, frets):
+def guitar(
+    m,
+    *,
+    top,
+    sides,
+    fingerboard,
+    binding,
+    hardware,
+    strings,
+    pickguard,
+    frets,
+    electric=None,
+):
+    """Build the same scale length and playing surface for either body."""
+    if electric is None:
+        _acoustic_body(m, top, sides, binding, pickguard)
+    else:
+        from .electric import solid_body
+
+        solid_body(m, electric, top, sides, binding, pickguard, hardware)
+    end = _neck(m, frets, fingerboard, binding, sides, electric)
+    inline = electric is not None and electric.headstock == "inline"
+    if inline:
+        from .electric import inline_head
+
+        inline_head(m, sides, binding, electric.head_color)
+    else:
+        _head(
+            m, sides, binding, fingerboard if electric is None else electric.head_color
+        )
+    _string_set(m, frets, end, hardware, strings, inline, electric is None)
+
+
+def _acoustic_body(m, top, sides, binding, pickguard):
     # A continuous outline through the lower bout, waist and upper bout.
     half = [
         (-51.5, 0),
@@ -215,11 +248,14 @@ def guitar(m, *, top, sides, fingerboard, binding, hardware, strings, pickguard,
     )
     m.slab(bridge, 0.06, 0.91, EBONY, 3)
     m.box(-32.4, 0, 1.091, 0.31, 7.06, 0.39, IVORY)
+
+
+def _neck(m, frets, fingerboard, binding, sides, electric):
     # Neck and heel. The back is a rounded D section.
     a = np.linspace(0, np.pi, 33)
     sections = []
     normals = []
-    for x, depth in [
+    sections_spec = [
         (-6, 9.9),
         (-3, 9.1),
         (-2.2, 5.9),
@@ -228,7 +264,10 @@ def guitar(m, *, top, sides, fingerboard, binding, hardware, strings, pickguard,
         (8, 1.86),
         (31, 1.62),
         (33, 1.8),
-    ]:
+    ]
+    if electric is not None:
+        sections_spec = [(-10.0, 2.55), (-7.0, 2.55), (-4.0, 2.05), *sections_spec[4:]]
+    for x, depth in sections_spec:
         w = 3 * pitch(x)
         sections.append(
             np.column_stack(
@@ -253,11 +292,31 @@ def guitar(m, *, top, sides, fingerboard, binding, hardware, strings, pickguard,
         x = wire(f)
         w = pitch(x) * 2.97
         m.rod((x, -w, 0.985), (x, w, 0.985), 0.064, STEEL, 4, n=10)
+        if electric and electric.inlays is None:
+            continue
         if f % 12 in (0, 3, 5, 7, 9):
             mid = (wire(f - 1) + x) / 2
+            if electric and electric.inlays == "blocks":
+                w = (wire(f - 1) - x) * 0.29
+                for pos in (-1, 1) if f % 12 == 0 else (0,):
+                    m.box(
+                        mid,
+                        pos * pitch(mid),
+                        0.97,
+                        w,
+                        (1.46 if pos else 3.25) * pitch(mid),
+                        0.016,
+                        IVORY,
+                        6,
+                    )
+                continue
             for y in [-pitch(mid), pitch(mid)] if f % 12 == 0 else [0]:
                 m.disk(mid, y, 0.963, 0.205, 0.012, IVORY, 9)
     m.joint = 0
+    return end
+
+
+def _head(m, sides, binding, fingerboard):
     # Head, inlaid compass, six geared tuners and their string posts.
     rim = [
         (32.55, -2.16),
@@ -293,22 +352,32 @@ def guitar(m, *, top, sides, fingerboard, binding, hardware, strings, pickguard,
             IVORY,
             6,
         )
+
+
+def _string_set(m, frets, end, hardware, strings, inline, pins):
     for s in range(1, 7):
-        side = -1 if s <= 3 else 1
-        tx = 36.4 + 3.68 * min(s - 1, 6 - s)
-        ty = side * 2.52
-        m.rod((tx, ty, -0.68), (tx, side * 4.86, -0.68), 0.236, hardware, 4)
-        m.ball((tx, side * 5.25, -0.68), (1.04, 0.63, 0.45), hardware, 4)
+        if inline:
+            tx = 35.1 + 2.76 * (6 - s)
+            ty = 1.84 - 0.415 * (6 - s)
+            button = ty + 2.71
+        else:
+            side = -1 if s <= 3 else 1
+            tx = 36.4 + 3.68 * min(s - 1, 6 - s)
+            ty = side * 2.52
+            button = side * 5.25
+        m.rod((tx, ty, -0.68), (tx, button, -0.68), 0.236, hardware, 4)
+        m.ball((tx, button, -0.68), (1.04, 0.63, 0.45), hardware, 4)
         m.disk(tx, ty, 0.62, 0.7, 0.14, hardware, 4)
         m.disk(tx, ty, 0.76, 0.53, 0.19, hardware, 4, n=6)
         m.disk(tx, ty, 0.95, 0.32, 0.82, STEEL, 4)
         m.disk(tx, ty, 1.77, 0.27, 0.12, hardware, 4)
         y = string_y(s, -NUT)
-        m.disk(-33.87, y, 0.91, 0.35, 0.08, IVORY)
-        m.ball((-33.87, y, 1.02), (0.31, 0.31, 0.22), IVORY)
-        m.disk(-33.87, y, 1.23, 0.14, 0.026, DARK)
+        if pins:
+            m.disk(-33.87, y, 0.91, 0.35, 0.08, IVORY)
+            m.ball((-33.87, y, 1.02), (0.31, 0.31, 0.22), IVORY)
+            m.disk(-33.87, y, 1.23, 0.14, 0.026, DARK)
         strand = [
-            (-33.55, y, 1.02),
+            (-33.55, y, 1.02) if pins else (-34.45, y, 0.56),
             (-NUT, y, 1.32),
             (end, string_y(s, end), 1.27 + 0.05 * (NUT - end) / SCALE),
         ]

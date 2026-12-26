@@ -25,6 +25,8 @@ def strums(notes, bpm=76, directions=("down", "up", "down", "up"), spread=0.24):
 
 
 class AcousticToDiagram(MusicScene):
+    guitar_type = AcousticGuitar
+
     def __init__(
         self,
         *args,
@@ -49,7 +51,8 @@ class AcousticToDiagram(MusicScene):
         self.orbit_camera = camera
 
     def construct(self):
-        guitar = AcousticGuitar(player=self.with_player, **self.guitar_config)
+        guitar = self.guitar_type(player=self.with_player, **self.guitar_config)
+        sound = {"instrument": guitar.instrument, **self.performance_config}
         board = Fretboard(
             **{
                 "frets": 6,
@@ -80,7 +83,7 @@ class AcousticToDiagram(MusicScene):
                     }
                 )
             )
-        self.perform(rhythm, move, **self.performance_config)
+        self.perform(rhythm, move, **sound)
         self.play(guitar.to_fretboard(board, **{"run_time": 5.1, **self.move_config}))
         title = Text("E minor", font_size=56, color=p.PAPER)
         colors = {"E": p.BRASS, "G": p.BLUE, "B": p.SAGE}
@@ -111,13 +114,13 @@ class AcousticToDiagram(MusicScene):
             LaggedStart(
                 *(GrowFromCenter(m) for m in markers), lag_ratio=1, rate_func=linear
             ),
-            **self.performance_config,
+            **sound,
         )
         self.wait(0.38)
         self.perform(
             strums(notes, self.tempo, ("down",), 0.42),
             board=board,
-            **self.performance_config,
+            **sound,
         )
         self.wait(1.05)
         self.play(
@@ -135,6 +138,8 @@ class PlayAcoustic(AcousticToDiagram):
 
 class AcousticChanges(MusicScene):
     """Match the player's fingertips to the numbered dots in each chart."""
+
+    guitar_type = AcousticGuitar
 
     def __init__(
         self,
@@ -213,7 +218,7 @@ class AcousticChanges(MusicScene):
             "finger_colors": self.colors,
             **self.player_config,
         }
-        player = AcousticGuitar(**style)
+        player = self.guitar_type(**style)
         player.scale_to_fit_height(5.65).move_to(
             1.32 * UP + (2.65 * LEFT if self.show_lens else ORIGIN)
         )
@@ -221,7 +226,7 @@ class AcousticChanges(MusicScene):
         views = Group(player)
         if self.show_lens:
             side = round(config.pixel_height * 0.62)
-            lens = AcousticGuitar(
+            lens = self.guitar_type(
                 **{
                     **style,
                     "hand_view": True,
@@ -263,7 +268,11 @@ class AcousticChanges(MusicScene):
             FadeIn(row),
             run_time=self.entrance,
         )
-        self.perform(music, *motions, **self.performance_config)
+        self.perform(
+            music,
+            *motions,
+            **{"instrument": player.instrument, **self.performance_config},
+        )
         self.wait(0.45)
         self.play(
             FadeOut(views), FadeOut(strip, shift=0.12 * DOWN), run_time=self.exit_time

@@ -1,11 +1,12 @@
 """Manim mobjects and pitch helpers for music theory and guitar lessons."""
 
-from .acoustic import AcousticGuitar
+from .acoustic import AcousticGuitar, Guitar3D
 from .acoustics import AudioWaveform, FrequencySpectrum, ScanWaveforms, VibratingString
 from .annotations import FretInterval, FretOutline, HarmonicNodes
 from .audio import (
     AudioTrack,
     DrumKit,
+    ElectricTone,
     HarmonicTone,
     Instrument,
     InstrumentTrack,
@@ -28,6 +29,7 @@ from .creature import (
 )
 from .direction import DiagramTransition, LessonCamera
 from .drums import DrumGrid, DrumGroove, DrumIcons, FollowDrums
+from .electric import ElectricGuitar
 from .geometry import ChromaticCircle, MusicComparison, Tonnetz
 from .guitar import Fretboard, FretMarker
 from .hands import FingeringHand, PickingHand
@@ -69,6 +71,9 @@ from .zoom import ChangeFretPattern, StagedZoomFretboard, TransformScale, ZoomFr
 
 __all__ = [
     "AcousticGuitar",
+    "Guitar3D",
+    "ElectricGuitar",
+    "ElectricTone",
     "DrumKit",
     "DrumGrid",
     "DrumGroove",
