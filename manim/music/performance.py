@@ -15,9 +15,11 @@ from manim.mobject.types.vectorized_mobject import VGroup
 from manim.scene.scene import Scene
 from manim.utils.rate_functions import linear, smoothstep
 
+from .acoustic import AcousticGuitar
 from .acoustics import AudioWaveform, FrequencySpectrum, VibratingString
 from .audio import (
     AudioTrack,
+    DrumKit,
     HarmonicTone,
     Instrument,
     InstrumentSpec,
@@ -26,6 +28,7 @@ from .audio import (
     render_audio,
 )
 from .chords import ChordDiagram
+from .drums import DrumGrid, DrumGroove, DrumIcons
 from .guitar import Fretboard
 from .hands import FingeringHand, PickingHand
 from .harmony import Chord, Scale
@@ -301,7 +304,11 @@ class MusicScene(Scene):
                 "Set click on each PracticeRound and count_click on the loop"
             )
         backing, accents = tuple(parts), tuple(accents)
-        for key in ("tracks", "analyzers", "rhythm_views"):
+        if performance.get("drum_parts") is not None and not isinstance(
+            performance["drum_parts"], str
+        ):
+            performance["drum_parts"] = tuple(performance["drum_parts"])
+        for key in ("tracks", "analyzers", "rhythm_views", "drum_views"):
             if key in performance:
                 performance[key] = tuple(performance[key])
         for step in loop.passes(speed=self._speed(speed)):
@@ -345,11 +352,19 @@ class MusicScene(Scene):
         | VoiceLeading
         | Iterable[GuitarNote | int | None],
         *animations: Any,
+        guitar: AcousticGuitar | None = None,
+        guitar_config: dict[str, Any] | None = None,
+        strum_config: dict[str, Any] | None = None,
         board: Fretboard | None = None,
         tab: TabSystem | ScoreRows | None = None,
         score: RhythmStaff | GrandStaff | ScoreRows | None = None,
         roll: PianoRoll | None = None,
         rhythm_views: Iterable[RhythmWheel | RhythmGrid] = (),
+        groove: DrumGroove | None = None,
+        drum_views: Iterable[DrumGrid | DrumIcons] = (),
+        drum_parts: Iterable[str] | str | None = None,
+        drum_kit: DrumKit | None = None,
+        drum_volume: float = 0.72,
         highlight_roll_keys: bool = True,
         score_color=BRASS,
         score_cursor_config: dict[str, Any] | None = None,
@@ -379,6 +394,8 @@ class MusicScene(Scene):
     ) -> None:
         """Play a phrase with optional notation, markers, recordings and parallel animations.
 
+        Pass guitar for a 3D player. Use guitar_config for follow() options and
+        strum_config for the strokes on a ChordDiagram or ChordProgression.
         Add the diagrams and visual metronome to the scene first. Pass link
         to pulse marked pitches across diagrams, and tab for a moving cursor. A boxed scale
         uses its guitar positions, an unboxed scale plays one ascending pass,
@@ -387,6 +404,8 @@ class MusicScene(Scene):
         note highlights or show_score_cursor=False to hide its line.
         Pass roll for falling piano notes and automatic keyboard highlighting.
         Pass rhythm_views to synchronize rhythm wheels and count grids.
+        Set groove for percussion backing and drum_views for visual guides.
+        Use drum_parts to play selected rows. Omit groove for silent drum cues.
         For separate upper and lower sounds, use instrument=("piano", "bass").
         Set highlight_roll_keys=False to leave the underlying keys unchanged.
         A windowed RhythmTab scrolls automatically. Set show_cursor=False
@@ -396,7 +415,22 @@ class MusicScene(Scene):
         preserving fret and key positions. Analyzers use the generated
         mix before separate recording tracks and voiceover are added.
         """
-        if isinstance(music, (ChordProgression, VoiceLeading)):
+        if guitar is None and (guitar_config or strum_config):
+            raise ValueError("Supply a 3D guitar to use guitar_config or strum_config")
+        if guitar is not None and isinstance(music, ChordProgression):
+            timeline = music.to_guitar_timeline(**(strum_config or {}))
+            animations = (*animations, music.follow())
+        elif guitar is not None and isinstance(music, ChordDiagram):
+            timeline = music.to_timeline(
+                **{"bpm": self.bpm, "direction": "down", **(strum_config or {})}
+            )
+        elif guitar is not None and (
+            not isinstance(music, MusicTimeline) or strum_config
+        ):
+            raise ValueError(
+                "Use a chord diagram, a progression, or a pre-strummed timeline without strum_config"
+            )
+        elif isinstance(music, (ChordProgression, VoiceLeading)):
             timeline = music.timeline
             animations = (
                 *animations,
@@ -424,7 +458,15 @@ class MusicScene(Scene):
         factor = self._speed(speed)
         duration = timeline.duration / factor
         actions = list(animations)
+        if guitar is not None:
+            actions.append(guitar.follow(timeline, **(guitar_config or {})))
         actions.extend(view.follow(timeline) for view in rhythm_views)
+        if drum_parts is not None and not isinstance(drum_parts, str):
+            drum_parts = tuple(drum_parts)
+        for view in drum_views:
+            if groove is not None and view.groove is not groove:
+                raise ValueError("Create the drum views from the backing groove")
+            actions.append(view.follow(timeline, only=drum_parts))
         if string is not None or phase_dial is not None:
             tuned = timeline if temperament is None else timeline.retune(temperament)
             if string is not None:
@@ -503,6 +545,12 @@ class MusicScene(Scene):
                 )
             )
         parts = tuple(parts)
+        if groove is not None:
+            parts += (
+                groove.track(
+                    timeline, only=drum_parts, kit=drum_kit, volume=drum_volume
+                ),
+            )
         analyzers = tuple(analyzers)
         if instrument is not None or click or parts or analyzers:
             samples = render_audio(

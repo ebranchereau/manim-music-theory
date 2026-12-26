@@ -17,6 +17,32 @@ uv run --locked python -m manim -qm example_scenes/music_theory.py FifthsOnGuita
 
 Find the MP4 in `media/videos/music_theory/720p30/`. Use `-ql` for a quick draft or `-qh` for 1080p at 60 fps. Edit [the example scene](example_scenes/music_theory.py) to change the fingerings, colors and timing.
 
+## Music project phases
+
+| Phase | What you can make |
+| --- | --- |
+| [1 · Scales and fretboards](#scales-chords-and-fretboard-zoom) | Choose pentatonic boxes and animate horizontal fretboard zooms. |
+| [2 · Playback and MIDI](#play-a-lesson-in-beats) | Keep sound, notes, finger positions and a metronome on one beat clock. |
+| [3 · Harmony](PHASE_THREE.md) | Connect guitar shapes, piano keys, intervals, chords and voice leading. |
+| [4 · Guitar performance](PHASE_FOUR.md) | Animate techniques, strumming and scrolling tab. Import scores and use alternate tunings. |
+| [5 · Acoustics](PHASE_FIVE.md) | Show harmonics, vibrating strings, waveforms, pitch bends and tuning comparisons. |
+| [6 · Lesson production](PHASE_SIX.md) | Direct the clef, camera and captions. Render landscape, portrait and transparent overlays. |
+| [7 · Practice](PHASE_SEVEN.md) | Make play-alongs, ear training quizzes and feedback on recorded takes. |
+| [8 · Staff and tab](PHASE_EIGHT.md) | Scroll notation and tab together with a shared cursor and independent voices. |
+| [9 · Piano](PHASE_NINE.md) | Use bass clef, grand staff, two hands, finger numbers and a piano roll. |
+| [10 · Rhythm](PHASE_TEN.md) | Compare polyrhythms with a wheel and bouncing count grid. Add accents, grouping and swing. |
+| [11 · Drums and grooves](PHASE_ELEVEN.md) | Build up a backbeat with kick, snare and hi-hat, then play guitar over it. |
+
+Render the [backbeat lesson](example_scenes/phase_eleven.py) with the following command.
+
+```sh
+uv run --locked python -m manim -qh example_scenes/phase_eleven.py BuildTheBeat
+```
+
+## 3D acoustic guitar
+
+[Animate an acoustic guitar](ACOUSTIC_3D.md) with an optional player who changes chords and strums in time. The `AcousticChanges` example pairs numbered diagrams with a close-up of the fretting hand. Show the whole guitar, then turn its neck into a live `Fretboard`. The [two examples](example_scenes/acoustic_guitar.py) use a Cairo scene with an offscreen OpenGL 3.3 context.
+
 ## Diagram proportions
 
 Short ranges use a compact initial width. `Fretboard(frets=5, spacing=0.45, fret_aspect=2.1)` gives each fret an average width of 2.1 string gaps. `PianoKeyboard("F3", "E4", key_height=2.45, key_aspect=0.26)` gives each white key a width of 26% of its height. Automatic lengths top out at 9.6 and 9.8 scene units respectively. Pass `length` for an exact width or use Manim’s `.scale()` to resize the whole diagram. Zoom animations keep their existing frame.

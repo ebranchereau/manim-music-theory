@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterable
+from dataclasses import replace
 from itertools import accumulate
 
 import numpy as np
@@ -167,6 +168,39 @@ class ChordProgression(VGroup):
             bpm=bpm,
             tempo_changes=changes,
         )
+
+    def to_guitar_timeline(
+        self,
+        *,
+        diagrams=None,
+        directions=("down", "up"),
+        spread=0.17,
+        diagram_config=None,
+    ):
+        """Realize the progression on six strings. Repeat the stroke pattern per chord."""
+        from .chords import ChordDiagram
+
+        if diagrams is None:
+            diagrams = [ChordDiagram(c, **(diagram_config or {})) for c in self.chords]
+        diagrams = tuple(diagrams)
+        if len(diagrams) != len(self.chords):
+            raise ValueError("Supply one guitar diagram per chord, including repeats")
+        strokes = (directions,) if isinstance(directions, str) else tuple(directions)
+        if not strokes or any(s not in ("down", "up") for s in strokes):
+            raise ValueError("Use a nonempty pattern of down and up strokes")
+        events = []
+        for chord, chart, start, duration in zip(
+            self.chords, diagrams, self.starts, self.durations, strict=True
+        ):
+            if chart.chord.pitch_classes != chord.pitch_classes:
+                raise ValueError("Each diagram must match its progression chord")
+            step = duration / len(strokes)
+            if spread >= step:
+                raise ValueError("Spread must be shorter than a stroke")
+            for i, direction in enumerate(strokes):
+                part = chart.to_timeline(beats=step, direction=direction, spread=spread)
+                events.extend(replace(e, start=start + i * step) for e in part.events)
+        return replace(self.timeline, events=tuple(events))
 
     def diagrams(self, *, height=2.2, buff=0.32, **kwargs):
         """Return a separate row of chord charts aligned with the symbols."""

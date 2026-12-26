@@ -188,13 +188,74 @@ class HarmonicTone:
         )
 
 
-_Tone = Instrument | HarmonicTone | str
+@dataclass(frozen=True)
+class DrumKit:
+    """Procedural kick, snare and closed hi-hat. Decays are in seconds."""
+
+    kick_hz: float = 54
+    kick_decay: float = 0.125
+    kick_sweep: float = 105
+    snare_hz: float = 188
+    snare_decay: float = 0.067
+    snare_noise: float = 0.36
+    hat_decay: float = 0.032
+    hat_cutoff: float = 6700
+
+    def __post_init__(self):
+        for value in (self.kick_decay, self.snare_decay, self.hat_decay):
+            _positive(value, "Drum decay")
+        for value in (self.kick_hz, self.snare_hz, self.hat_cutoff):
+            if not 0 < value < SAMPLE_RATE / 2:
+                raise ValueError("Choose drum frequencies below half the sample rate")
+        if (
+            not 0 <= self.kick_sweep < SAMPLE_RATE / 2 - self.kick_hz
+            or not 0 <= self.snare_noise <= 1
+        ):
+            raise ValueError("Choose a valid kick sweep and snare noise amount")
+
+    def _tone(self, midi, samples, rng, *, cents=0):
+        t = np.arange(samples) / SAMPLE_RATE
+        noise = rng.standard_normal(samples)
+        if midi == 36:
+            # Integrate the falling pitch so the oscillator stays continuous.
+            phase = TAU * (
+                self.kick_hz * t + self.kick_sweep * 0.018 * (1 - np.exp(-t / 0.018))
+            )
+            sound = 0.94 * np.sin(phase) * np.exp(
+                -t / self.kick_decay
+            ) + 0.09 * noise * np.exp(-t / 0.004)
+        elif midi == 38:
+            wire = sosfilt(
+                butter(2, 1450, "highpass", fs=SAMPLE_RATE, output="sos"), noise
+            )
+            body = np.sin(TAU * self.snare_hz * t) * np.exp(-t / 0.048)
+            sound = 0.58 * body + self.snare_noise * wire * np.exp(
+                -t / self.snare_decay
+            )
+        elif midi == 42:
+            metal = sosfilt(
+                butter(3, self.hat_cutoff, "highpass", fs=SAMPLE_RATE, output="sos"),
+                noise,
+            )
+            sound = 0.29 * metal * np.exp(-t / self.hat_decay)
+        else:
+            raise ValueError("DrumKit expects kick (36), snare (38) or closed hat (42)")
+        return (
+            np.tanh(sound)
+            * np.minimum(1, t / 0.0007)
+            * np.minimum(1, (t[-1] - t) / 0.008)
+        )
+
+
+_Tone = Instrument | HarmonicTone | DrumKit | str
 InstrumentSpec = _Tone | tuple[_Tone, _Tone]
 
 
 def _voice(instrument):
     return (
-        instrument if isinstance(instrument, HarmonicTone) else Instrument(instrument)
+        instrument
+        if isinstance(instrument, (HarmonicTone, DrumKit))
+        else Instrument(instrument)
     )
 
 
@@ -256,7 +317,7 @@ def render_audio(
             return
         if music.beats + offset > timeline.beats + 1e-8:
             raise ValueError("Each backing part must fit the lead timeline")
-        if temperament is not None:
+        if temperament is not None and not isinstance(voice, DrumKit):
             music = music.retune(temperament)
         layer = np.zeros_like(audio)
         for event in music.events:
