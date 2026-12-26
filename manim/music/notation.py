@@ -124,29 +124,69 @@ class Tablature(_Staff):
         return number.move_to(center).rotate(line.get_angle(), about_point=center)
 
 
+# Both outlines are drawn in staff spaces. Put anchors at the extrema so
+# Manim can align the ink without measuring off-curve Bezier handles.
+_CLEF_WIDTH = 2.45
+
+
 def _treble_clef(color: ParsableManimColor) -> VGroup:
-    # Original curves in staff spaces. The curl wraps around the G line, y = 0.
+    """The center of the inner spiral sits on the G line."""
     curl = Path(
-        "M -0.36 -0.53 C -1.32 -0.01 -0.62 1.11 0.13 1.11 "
-        "C 1.62 1.11 1.39 -1.15 -0.03 -1.15 "
-        "C -1.37 -1.15 -1.83 0.52 -0.84 1.57 "
-        "C -0.13 2.37 0.99 3.28 0.34 4.05 "
-        "C -0.08 3.89 -0.3 3.43 -0.17 2.48 "
-        "C -0.43 3.16 -0.24 4.13 0.29 4.53 "
-        "C 1.38 3.14 0.37 2.05 -0.52 1.18 "
-        "C -1.5 0.23 -1.17 -1.02 -0.03 -1.02 "
-        "C 1.14 -1.02 1.11 0.62 0.11 0.62 "
-        "C -0.51 0.62 -0.81 -0.08 -0.36 -0.53 Z"
+        "M -0.29 -0.54 "
+        "C -0.61 -0.41 -0.75 -0.12 -0.75 0.18 "
+        "C -0.75 0.69 -0.39 1.03 0.12 1.03 "
+        "C 0.74 1.03 1.10 0.60 1.10 0.03 "
+        "C 1.10 -0.65 0.55 -1.05 -0.09 -1.05 "
+        "C -0.85 -1.05 -1.35 -0.52 -1.35 0.21 "
+        "C -1.35 1.52 0.50 2.28 0.50 3.38 "
+        "C 0.50 3.52 0.46 3.62 0.40 3.68 "
+        "C 0.07 3.52 -0.17 3.07 -0.17 2.56 "
+        "L -0.29 2.56 C -0.32 3.23 -0.07 3.83 0.34 4.07 "
+        "C 0.58 3.83 0.71 3.48 0.71 3.12 "
+        "C 0.71 1.88 -1.06 1.12 -1.06 0.04 "
+        "C -1.06 -0.54 -0.64 -0.91 -0.07 -0.91 "
+        "C 0.45 -0.91 0.82 -0.59 0.82 -0.14 "
+        "C 0.82 0.30 0.53 0.59 0.12 0.59 "
+        "C -0.27 0.59 -0.51 0.34 -0.51 0.02 "
+        "C -0.51 -0.20 -0.41 -0.39 -0.25 -0.48 Z"
     )
-    tail = Path("M -0.21 2.79 L 0.44 -1.63 C 0.65 -2.91 -0.85 -2.88 -0.62 -1.97")
+    tail = Path(
+        "M -0.29 2.59 L -0.17 2.59 L 0.42 -1.20 "
+        "C 0.51 -1.78 0.22 -2.05 -0.24 -2.05 "
+        "C -0.53 -2.05 -0.78 -1.86 -0.78 -1.57 "
+        "C -0.78 -1.19 -0.25 -1.19 -0.25 -1.55 "
+        "C -0.25 -1.74 -0.41 -1.83 -0.56 -1.78 "
+        "C -0.50 -1.89 -0.36 -1.94 -0.22 -1.94 "
+        "C 0.14 -1.94 0.36 -1.70 0.28 -1.20 Z"
+    )
+    return VGroup(
+        *(
+            VMobjectFromSVGPath(path, fill_color=color, fill_opacity=1, stroke_width=0)
+            for path in (curl, tail)
+        )
+    )
+
+
+def _bass_clef(color: ParsableManimColor) -> VGroup:
+    """The bulb sits on F3 and the dots center in the two adjacent spaces."""
+    curl = Path(
+        "M -1.04 0 C -1.04 0.60 -0.59 1.02 0.01 1.02 "
+        "C 0.58 1.02 0.95 0.61 0.95 0.03 "
+        "C 0.95 -1.04 0.02 -1.94 -1.18 -2.49 "
+        "L -1.20 -2.42 C -0.24 -1.79 0.37 -0.91 0.37 0.10 "
+        "C 0.37 0.60 0.22 0.89 -0.13 0.89 "
+        "C -0.52 0.89 -0.83 0.61 -0.89 0.25 "
+        "C -0.67 0.49 -0.27 0.32 -0.27 0.00 "
+        "C -0.27 -0.22 -0.44 -0.39 -0.66 -0.39 "
+        "C -0.89 -0.39 -1.04 -0.22 -1.04 0 Z"
+    )
     return VGroup(
         VMobjectFromSVGPath(curl, fill_color=color, fill_opacity=1, stroke_width=0),
-        VMobjectFromSVGPath(tail, stroke_color=color, stroke_width=2.5),
-        Dot(0.46 * LEFT + 1.97 * DOWN, radius=0.25, color=color),
+        *(Dot(1.34 * RIGHT + dy * UP, radius=0.155, color=color) for dy in (0.5, -0.5)),
     )
 
 
-def _staff_pitch(midi, flats=False, spelling=None):
+def _staff_pitch(midi, flats=False, spelling=None, clef="treble"):
     name = pitch_name(midi, flats=flats)
     if spelling is not None:
         name = _pitch_name(spelling)
@@ -154,9 +194,9 @@ def _staff_pitch(midi, flats=False, spelling=None):
             raise ValueError("Spelling does not match the pitch")
     # The written letter determines the octave even for B# and Cb.
     natural = midi - name.count("#") + name.count("b")
-    # Half-spaces relative to B4, the middle line.
+    # Count diatonic steps relative to B4 (treble) or D3 (bass).
     steps = (natural // 12 - 5) * 7 + "CDEFGAB".index(name[0]) - 6
-    return name, steps
+    return name, steps + (12 if clef == "bass" else 0)
 
 
 class TrebleStaff(_Staff):
@@ -174,13 +214,24 @@ class TrebleStaff(_Staff):
         spacing: float = 0.25,
         line_color: ParsableManimColor = _RULE,
         clef_color: ParsableManimColor = _INK,
+        clef: str = "treble",
+        clef_scale: float = 1.0,
         **kwargs: Any,
     ) -> None:
         super().__init__(5, columns, length, spacing, line_color, **kwargs)
-        self.clef = _treble_clef(clef_color).scale(spacing, about_point=ORIGIN)
+        if clef not in ("treble", "bass"):
+            raise ValueError("Choose treble or bass for clef")
+        self.clef_name = clef
+        glyph, line = (_bass_clef, 1) if clef == "bass" else (_treble_clef, 3)
+        if not np.isfinite(clef_scale) or clef_scale <= 0:
+            raise ValueError("Clef scale must be positive and finite")
+        self.clef = glyph(clef_color)
+        self.clef.stretch_to_fit_width(_CLEF_WIDTH)
+        self.clef.shift(self.clef.get_center()[0] * LEFT)
+        self.clef.scale(spacing * clef_scale, about_point=ORIGIN)
         self.add(
             self.clef.shift(
-                self.lines[3].get_start() + length * self._header / 2 * RIGHT
+                self.lines[line].get_start() + length * self._header / 2 * RIGHT
             )
         )
 
@@ -197,7 +248,7 @@ class TrebleStaff(_Staff):
         sounding = midi
         if isinstance(midi, GuitarNote):
             midi = midi.midi + 12
-        name, steps = _staff_pitch(midi, flats, spelling)
+        name, steps = _staff_pitch(midi, flats, spelling, self.clef_name)
         flats = "b" in name
         gap = self.spacing
         middle = self.position(column)
@@ -256,3 +307,10 @@ class TrebleStaff(_Staff):
                 )
             )
         )
+
+
+class BassStaff(TrebleStaff):
+    """Five lines with an F clef. Use note() and notes_for() as on TrebleStaff."""
+
+    def __init__(self, columns: int = 4, **kwargs: Any) -> None:
+        super().__init__(columns, clef="bass", **kwargs)

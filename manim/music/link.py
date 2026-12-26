@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
+from copy import copy
 from typing import Any
 
 from manim.animation.animation import Animation
@@ -31,6 +32,7 @@ class MusicLink:
     Pass boards with markers, circles, engraved tabs, and/or groups of staff
     notes. Use bind for arbitrary extra glyphs. A named pitch (including a
     circle sector) matches all octaves. Numeric pitches are sounding MIDI.
+    Supply voice_colors in voice order to distinguish parts during playback.
     """
 
     def __init__(
@@ -38,6 +40,7 @@ class MusicLink:
         *views: VMobject,
         match: str = "position",
         color: ParsableManimColor = BRASS,
+        voice_colors: Sequence[ParsableManimColor] | None = None,
         opacity: float = 1,
         ring_color: ParsableManimColor | None = None,
         sector_color: ParsableManimColor | None = None,
@@ -54,11 +57,14 @@ class MusicLink:
             raise TypeError("Pass Manim vector objects or groups")
         if not (0 <= opacity <= 1 and 0 <= sector_opacity <= 1):
             raise ValueError("Opacity must lie between 0 and 1")
+        self._use_voice_ring = ring_color is None
+        self._use_voice_sector = sector_color is None
         self.ring_color = color if ring_color is None else ring_color
         self.sector_color = color if sector_color is None else sector_color
         self.views = views
         self.match = match
         self.color = color
+        self.voice_colors = tuple(voice_colors) if voice_colors is not None else None
         self.opacity = opacity
         self.ring_width = _positive(ring_width, "Ring width")
         self.ring_scale = _positive(ring_scale, "Ring scale")
@@ -130,9 +136,11 @@ class MusicLink:
         # Keep the original cursor and circle labels above this overlay.
         return _Layer(copy.set_z_index(source.z_index + 0.5))
 
-    def _draw(self, active, cache, layer, beat=None):
+    def _draw(self, active, cache, layer, beat=None, voice=None):
         visible = []
         for source, target, column, kind in self._targets():
+            if voice is not None and getattr(source, "music_voice", voice) != voice:
+                continue
             level = max(
                 (
                     value
@@ -212,7 +220,27 @@ class _Highlight(Animation):
         self.link = link
         self.music = music
         self.cache = {}
+        self.parts = []
         if isinstance(music, MusicTimeline):
+            voices = sorted({e.voice for e in music.events})
+            if len(voices) > 1 or link.voice_colors is not None:
+                colors = (
+                    (link.color,) * len(voices)
+                    if link.voice_colors is None
+                    else link.voice_colors
+                )
+                if len(colors) != len(voices):
+                    raise ValueError("Give one highlight color per voice")
+                for voice, color in zip(voices, colors, strict=True):
+                    style = copy(link)
+                    style.color = color
+                    if style._use_voice_ring:
+                        style.ring_color = color
+                    if style._use_voice_sector:
+                        style.sector_color = color
+                    self.parts.append((voice, style, music.solo(voice), {}))
+            else:
+                self.parts.append((None, link, music, self.cache))
             self.columns = {
                 t: i
                 for i, t in enumerate(sorted({event.start for event in music.events}))
@@ -222,18 +250,21 @@ class _Highlight(Animation):
 
     def interpolate_mobject(self, alpha):
         t = min(1.0, max(0.0, self.get_sub_alpha(alpha, 0, 1)))
-        beat = None
-        if isinstance(self.music, MusicTimeline):
-            beat = self.music.beat_at(t * self.music.duration)
+        if not isinstance(self.music, MusicTimeline):
+            self.link._draw(dict.fromkeys(self.music, t), self.cache, self.mobject)
+            return
+        beat = self.music.beat_at(t * self.music.duration)
+        visible = []
+        for voice, link, music, cache in self.parts:
             active = {}
-            for note, onset, level in self.music._active_notes(
-                beat, self.link.attack, self.link.release
+            for note, onset, level in music._active_notes(
+                beat, link.attack, link.release
             ):
                 key = note, self.columns[onset]
                 active[key] = max(level, active.get(key, 0))
-        else:
-            active = dict.fromkeys(self.music, t)
-        self.link._draw(active, self.cache, self.mobject, beat)
+            link._draw(active, cache, self.mobject, beat, voice)
+            visible.extend(self.mobject.submobjects)
+        self.mobject.submobjects = visible
 
 
 class _Transpose(Animation):

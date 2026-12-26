@@ -124,6 +124,8 @@ def _xml_note(node, tuning, transpose):
     pitch = node.find("pitch")
     if pitch is None:
         raise ValueError("Choose a pitched MusicXML part")
+    if technical is not None and technical.findtext("fingering") == "5":
+        finger = 5
     return _pitch(pitch) + transpose, finger, None
 
 
@@ -149,6 +151,17 @@ def read_musicxml(
         selected = next((p for p in parts if p.get("id") == part), None)
     if selected is None:
         raise ValueError("Unknown MusicXML part")
+    if voice is None:
+        candidates = {
+            n.findtext("voice", "1")
+            for n in selected.findall("measure/note")
+            if n.findtext("staff", "1") == str(staff) and n.find("grace") is None
+        }
+        if len(candidates) != 1:
+            raise ValueError(
+                f"Choose one voice for staff {staff} from {sorted(candidates)}"
+            )
+        voice = candidates.pop()
     score = _Part(120)
     base = Fraction()
     divisions = 1

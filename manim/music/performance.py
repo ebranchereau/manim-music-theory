@@ -36,7 +36,8 @@ from .production import AnimatedSubtitles, Narration
 from .progression import ChordProgression, VoiceLeading
 from .review import PracticeTake, TakePlot
 from .rhythm import RhythmTab, ScrollTab
-from .staff import RhythmStaff, ScoreRows, ScrollScore
+from .roll import PianoRoll
+from .staff import GrandStaff, RhythmStaff, ScoreRows, ScrollScore
 from .tab import TabSystem
 from .theory import STANDARD_TUNING, GuitarNote
 from .timing import MusicEvent, MusicTimeline, _positive
@@ -73,7 +74,7 @@ class _FollowMusic(Animation):
         self,
         timeline: MusicTimeline,
         board: Fretboard | None,
-        tab: TabSystem | RhythmStaff | ScoreRows | None,
+        tab: TabSystem | RhythmStaff | GrandStaff | ScoreRows | None,
         metronome: Metronome | None,
         *,
         marker_size: float = 1,
@@ -344,7 +345,9 @@ class MusicScene(Scene):
         *animations: Any,
         board: Fretboard | None = None,
         tab: TabSystem | ScoreRows | None = None,
-        score: RhythmStaff | ScoreRows | None = None,
+        score: RhythmStaff | GrandStaff | ScoreRows | None = None,
+        roll: PianoRoll | None = None,
+        highlight_roll_keys: bool = True,
         score_color=BRASS,
         score_cursor_config: dict[str, Any] | None = None,
         show_score_cursor: bool | None = None,
@@ -377,8 +380,10 @@ class MusicScene(Scene):
         to pulse marked pitches across diagrams, and tab for a moving cursor. A boxed scale
         uses its guitar positions, an unboxed scale plays one ascending pass,
         and a Chord sounds simultaneously. For rhythmic control pass a timeline.
-        Pass score to track a RhythmStaff. Set score_color=None to disable
+        Pass score to track a RhythmStaff, GrandStaff or ScoreRows. Set score_color=None to disable
         note highlights or show_score_cursor=False to hide its line.
+        Pass roll for falling piano notes and automatic keyboard highlighting.
+        Set highlight_roll_keys=False to leave the underlying keys unchanged.
         A windowed RhythmTab scrolls automatically. Set show_cursor=False
         to hide the playhead or pass color and stroke_width in cursor_config.
         The string follows one voice and a phase dial compares simultaneous
@@ -429,6 +434,18 @@ class MusicScene(Scene):
                 )
         if isinstance(tab, RhythmTab) and tab.scrolling:
             actions.append(ScrollTab(tab, timeline=timeline))
+        if roll is not None:
+            actions.append(roll.follow(timeline))
+            if highlight_roll_keys and (
+                link is None or roll.keyboard not in link.views
+            ):
+                colors = tuple(
+                    roll.voice_colors[v]
+                    for v in sorted({e.voice for e in timeline.events})
+                )
+                actions.append(
+                    MusicLink(roll.keyboard, voice_colors=colors).follow(timeline)
+                )
         if hand is not None:
             actions.append(hand.follow(timeline))
         if picking_hand is not None:

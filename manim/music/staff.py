@@ -1,4 +1,4 @@
-"""Beat-aligned treble notation for guitar and concert-pitch timelines."""
+"""Beat-aligned treble and bass notation for guitar and concert-pitch timelines."""
 
 from __future__ import annotations
 
@@ -8,18 +8,19 @@ from itertools import groupby
 
 import numpy as np
 
-from manim.animation.composition import LaggedStart, Succession
+from manim.animation.composition import AnimationGroup, LaggedStart, Succession
 from manim.animation.fading import FadeIn, FadeOut
 from manim.animation.transitions import TraceLines
 from manim.constants import BOLD, DOWN, LEFT, RIGHT, UP
 from manim.mobject.geometry.arc import Dot, Ellipse
 from manim.mobject.geometry.line import Line
 from manim.mobject.geometry.polygram import Polygon
+from manim.mobject.svg.brace import Brace
 from manim.mobject.text.text_mobject import Text
 from manim.mobject.types.vectorized_mobject import VGroup, VMobject
 
 from .harmony import Key
-from .notation import TrebleStaff, _staff_pitch
+from .notation import _CLEF_WIDTH, TrebleStaff, _staff_pitch
 from .palette import MUTED, PAPER
 from .rhythm import _DOTTED, _rest, _Scroll, _ticks, _voice_grid, _Window
 from .tab import TabSystem, _Measured
@@ -41,6 +42,11 @@ def _signature(key):
     return signs
 
 
+_CLEF_INSET = 0.45
+_CLEF_GAP = 0.62
+_METER_GAP = 0.48
+
+
 def _header_spaces(
     *,
     key=None,
@@ -48,17 +54,22 @@ def _header_spaces(
     show_meter=True,
     show_key=True,
     key_spacing=1.02,
+    clef_scale=1,
+    clef_gap=_CLEF_GAP,
+    meter_gap=_METER_GAP,
     **kwargs,
 ):
     count = len(_signature(key)) if show_key else 0
-    return 2.65 * show_clef + 1.85 * show_meter + count * key_spacing
+    clef_spaces = _CLEF_INSET + _CLEF_WIDTH * clef_scale + clef_gap if show_clef else 0
+    meter_spaces = (1.85 + (meter_gap if count else 0)) if show_meter else 0
+    return clef_spaces + count * key_spacing + meter_spaces
 
 
-def _written(note, octaves, flats, spellings):
+def _written(note, octaves, flats, spellings, clef):
     guitar = isinstance(note, GuitarNote)
     midi = note.midi if guitar else note
     shift = int(guitar) if octaves is None else octaves
-    name, step = _staff_pitch(midi + 12 * shift, flats, spellings.get(midi))
+    name, step = _staff_pitch(midi + 12 * shift, flats, spellings.get(midi), clef)
     return step, name, note
 
 
@@ -89,6 +100,11 @@ class RhythmStaff(_Window, _Measured, TrebleStaff):
         timeline: MusicTimeline,
         *,
         tab: TabSystem | None = None,
+        clef="treble",
+        clef_scale=1,
+        clef_gap=_CLEF_GAP,
+        meter_gap=_METER_GAP,
+        voice=None,
         length=None,
         spacing=None,
         bar_padding=2.25,
@@ -111,6 +127,12 @@ class RhythmStaff(_Window, _Measured, TrebleStaff):
         show_meter=True,
         show_ties=True,
         show_rests=True,
+        show_fingers=False,
+        finger_size=0.88,
+        finger_gap=0.36,
+        finger_side="auto",
+        finger_color=None,
+        finger_config=None,
         show_barlines=True,
         beam_beats=None,
         stem_direction="auto",
@@ -133,6 +155,12 @@ class RhythmStaff(_Window, _Measured, TrebleStaff):
         )
         self.timeline = timeline
         self.voice_parts, self.parts = _voice_grid(timeline, guitar_only=False)
+        self.voice = voice
+        if voice is not None:
+            if type(voice) is not int or not 0 <= voice < len(self.voice_parts):
+                raise ValueError("Select an available voice for this staff")
+            # Engrave one part but keep the combined beat grid and attack indices.
+            self.voice_parts = (self.voice_parts[voice],)
         self.key = Key(key) if isinstance(key, str) else key
         signs = _signature(self.key)
         if flats is None:
@@ -183,6 +211,9 @@ class RhythmStaff(_Window, _Measured, TrebleStaff):
             voice_separation,
         ):
             _positive(size, "Engraving dimension")
+        if any(not np.isfinite(x) or x < 0 for x in (clef_gap, meter_gap)):
+            raise ValueError("Clef and meter gaps must be nonnegative and finite")
+        _positive(clef_scale, "Clef scale")
         header = (
             _header_spaces(
                 key=self.key,
@@ -190,6 +221,9 @@ class RhythmStaff(_Window, _Measured, TrebleStaff):
                 show_clef=show_clef,
                 show_meter=show_meter,
                 key_spacing=key_spacing,
+                clef_scale=clef_scale,
+                clef_gap=clef_gap,
+                meter_gap=meter_gap,
             )
             * spacing
         )
@@ -217,10 +251,6 @@ class RhythmStaff(_Window, _Measured, TrebleStaff):
                 )
                 if edge_fade is None:
                     edge_fade = tab.edge_fade * tab._gap * ratio / spacing
-                if header_width + 1e-8 < header:
-                    raise ValueError(
-                        "Reserve header_spaces on the tab or use to_score_tab()"
-                    )
         if length is None:
             length = 12
         self._setup_window(
@@ -244,10 +274,6 @@ class RhythmStaff(_Window, _Measured, TrebleStaff):
                 bar_positions = [
                     np.dot(mark.get_center() - start, axis) for mark in tab.barlines
                 ]
-            if self._locations[0] * self._full_length < header + 0.58 * spacing:
-                raise ValueError(
-                    "Leave room for the header with header_spaces or use to_score_tab()"
-                )
         else:
             bar_positions = self._layout(
                 [c.ticks for c in self.parts], bars, self._full_length, spacing, header
@@ -259,6 +285,8 @@ class RhythmStaff(_Window, _Measured, TrebleStaff):
             spacing=spacing,
             line_color=line_color,
             clef_color=ink if clef_color is None else clef_color,
+            clef=clef,
+            clef_scale=clef_scale,
             **kwargs,
         )
         self.lines.set_stroke(width=line_width)
@@ -266,11 +294,13 @@ class RhythmStaff(_Window, _Measured, TrebleStaff):
         origin = self.lines[2].get_start()
         self.header = VGroup()
         self.remove(self.clef)
+        key_start = 0
         if show_clef:
-            self.clef.stretch(0.86, 0).shift(
-                (1.55 * spacing - length * self._header / 2) * RIGHT
+            self.clef.shift(
+                (origin[0] + _CLEF_INSET * spacing - self.clef.get_left()[0]) * RIGHT
             )
             self.header.add(self.clef)
+            key_start = _CLEF_INSET + _CLEF_WIDTH * clef_scale + clef_gap
         self.key_signature = VGroup()
         if show_key and signs:
             sharp = "#" in signs.values()
@@ -279,16 +309,17 @@ class RhythmStaff(_Window, _Measured, TrebleStaff):
                 glyph = Text(
                     "♯" if sharp else "♭", color=ink if key_color is None else key_color
                 )
-                x = 2.65 * show_clef + (i + 0.5) * key_spacing
-                y = step / 2 + (0 if sharp else 0.4)
+                x = key_start + (i + 0.5) * key_spacing
+                y = step / 2 - (clef == "bass") + (0 if sharp else 0.4)
                 self.key_signature.add(
                     glyph.scale_to_fit_height(2.35 * spacing).move_to(
                         origin + spacing * (x * RIGHT + y * UP)
                     )
                 )
             self.header.add(self.key_signature)
+        self.meter = VGroup()
         if show_meter:
-            meter = VGroup(
+            self.meter = VGroup(
                 *(
                     Text(str(n), weight=BOLD, color=ink).scale_to_fit_height(
                         1.7 * spacing
@@ -296,14 +327,13 @@ class RhythmStaff(_Window, _Measured, TrebleStaff):
                     for n in (timeline.beats_per_bar, timeline.beat_unit)
                 )
             )
-            for digit in meter:
+            for digit, side in zip(self.meter, (UP, DOWN), strict=True):
                 if digit.width > 1.55 * spacing:
                     digit.stretch_to_fit_width(1.55 * spacing)
-            self.header.add(
-                meter.arrange(DOWN, buff=0.12 * spacing).move_to(
-                    origin + (header - 0.85 * spacing) * RIGHT
+                digit.move_to(
+                    origin + (header - 0.925 * spacing) * RIGHT + spacing * side
                 )
-            )
+            self.header.add(self.meter)
         self.barlines = VGroup()
         if show_barlines:
             for x in bar_positions:
@@ -319,9 +349,11 @@ class RhythmStaff(_Window, _Measured, TrebleStaff):
         else:
             self.end_bar.set_stroke(opacity=0)
         self.add(self.header, self.barlines)
+        self.fingerings = VGroup()
         self.heads = VGroup()
         self.stems = VGroup()
         self.beams = VGroup()
+        self._beam_columns = {}
         self.flags = VGroup()
         self.ties = VGroup()
         self.dots = VGroup()
@@ -359,7 +391,7 @@ class RhythmStaff(_Window, _Measured, TrebleStaff):
             for i, c in enumerate(line):
                 chord = sorted(
                     (
-                        _written(n, written_octaves, flats, spellings or {})
+                        _written(n, written_octaves, flats, spellings or {}, clef)
                         for n in c.notes
                     ),
                     key=lambda p: p[0],
@@ -389,6 +421,20 @@ class RhythmStaff(_Window, _Measured, TrebleStaff):
                     accidentals[v][i, step] = sum(step - other < 5 for other in marks)
                     marks.append(step)
                 memory[step] = name[1:]
+        if finger_side not in ("auto", "above", "below"):
+            raise ValueError("Choose auto, above or below for finger_side")
+        _positive(finger_size, "Finger size")
+        if not np.isfinite(finger_gap) or finger_gap < 0:
+            raise ValueError("Choose a nonnegative finger gap")
+        fingers = (
+            {
+                (e.voice, _ticks(e.start), e.note): e.finger
+                for e in timeline.events
+                if e.finger is not None
+            }
+            if show_fingers
+            else {}
+        )
         for v, line in enumerate(self.voice_parts):
             self._voice = v
             self._indices = [grid[c.start] for c in line]
@@ -413,6 +459,21 @@ class RhythmStaff(_Window, _Measured, TrebleStaff):
                 rest_offset=(1 - 2 * v) * rest_offset if count == 2 else 0,
                 voice_separation=voice_separation,
             )
+            if fingers:
+                part = v if self.voice is None else self.voice
+                below = part == 1 if count > 1 or voice is not None else clef == "bass"
+                if finger_side != "auto":
+                    below = finger_side == "below"
+                self._add_fingers(
+                    line,
+                    part,
+                    fingers,
+                    below,
+                    finger_size,
+                    finger_gap,
+                    self._ink if finger_color is None else finger_color,
+                    finger_config or {},
+                )
         del self._voice, self._indices
         self._ink = ink
         # A tab can reserve less room than a leading accidental needs. Keep
@@ -423,18 +484,7 @@ class RhythmStaff(_Window, _Measured, TrebleStaff):
             if room < 0:
                 raise ValueError("Increase bar_padding for the first accidental")
             self._clip_start = min(self._clip_start, max(0, room - 0.18 * spacing))
-            if len(self.header):
-                available = self._clip_start - (self.header.get_left()[0] - origin[0])
-                if available < self.header.width * 0.65:
-                    raise ValueError(
-                        "Increase bar_padding or reserve more header_spaces"
-                    )
-                if available < self.header.width:
-                    self.header.stretch(
-                        available / self.header.width,
-                        0,
-                        about_point=self.header.get_left(),
-                    )
+        self._fit_header()
         if self.scrolling:
             self._make_window()
             self.seek(getattr(tab, "_beat", 0))
@@ -446,15 +496,36 @@ class RhythmStaff(_Window, _Measured, TrebleStaff):
             delta = tab.playhead(0) - self.playhead(0)
             self.shift(np.dot(delta, axis) * axis)
 
+    def _fit_header(self):
+        if not len(self.header):
+            return
+        left = self.header.get_left()
+        available = self.lines[0].get_start()[0] + self._clip_start - left[0]
+        # Width includes Bezier handles, which can extend beyond the ink.
+        width = self.header.get_right()[0] - left[0]
+        if available < 0.65 * width:
+            raise ValueError("Increase bar_padding or reserve more header_spaces")
+        if available < width:
+            self.header.stretch(available / width, 0, about_point=left)
+
     def _make_window(self):
         origin = self.lines[0].get_start()
         self._gap = self.spacing
         spans = set(self.ties) | set(self.beams)
-        for group in (self.barlines[1:], *self.symbols):
-            compact = VGroup(*(m for m in group if m not in spans))
+        clusters = [
+            VGroup(*(m for m in group if m not in spans)) for group in self.symbols
+        ]
+        for group, compact in zip(
+            (*self.symbols, self.barlines[1:]), (*clusters, None), strict=True
+        ):
             for mark in group:
                 clip = mark in spans
-                bounds = mark if clip or mark in self.barlines else compact
+                bounds = mark if clip or compact is None else compact
+                lo, hi = bounds.get_left()[0], bounds.get_right()[0]
+                if mark in self._beam_columns:
+                    # Fade with the outer stems so no detached beam remains.
+                    a, b = self._beam_columns[mark]
+                    lo, hi = clusters[a].get_right()[0], clusters[b].get_left()[0]
                 paths = [
                     (part, part.points - origin)
                     for part in mark.family_members_with_points()
@@ -463,8 +534,8 @@ class RhythmStaff(_Window, _Measured, TrebleStaff):
                     (
                         _Layer(mark),
                         paths,
-                        bounds.get_left()[0] - origin[0],
-                        bounds.get_right()[0] - origin[0],
+                        lo - origin[0],
+                        hi - origin[0],
                         clip,
                         False,
                     )
@@ -622,7 +693,7 @@ class RhythmStaff(_Window, _Measured, TrebleStaff):
                 )
 
     def _add(self, i, category, mark, *, back=False):
-        mark.music_voice = self._voice
+        mark.music_voice = self._voice if self.voice is None else self.voice
         self.voices[self._voice].add(mark)
         i = self._indices[i]
         category.add(mark)
@@ -630,6 +701,32 @@ class RhythmStaff(_Window, _Measured, TrebleStaff):
             self.symbols[i].add_to_back(mark)
         else:
             self.symbols[i].add(mark)
+
+    def _add_fingers(self, line, part, fingers, below, size, gap, color, config):
+        # A fixed baseline per part avoids collisions with beams and stems.
+        side = DOWN if below else UP
+        extent = VGroup(self.voices[self._voice], self.lines).get_edge_center(side)
+        for i, cell in enumerate(line):
+            if cell.tied:
+                continue
+            notes = sorted(
+                cell.notes,
+                key=lambda n: n.midi if isinstance(n, GuitarNote) else n,
+                reverse=True,
+            )
+            stack = VGroup()
+            for note in notes:
+                finger = fingers.get((part, cell.start, note))
+                if finger is None:
+                    continue
+                label = Text(str(finger or "T"), **{"color": color, **config})
+                stack.add(label.scale_to_fit_height(size * self.spacing))
+            if len(stack):
+                point = self.position(self._indices[i]) * RIGHT + extent * UP
+                stack.arrange(DOWN, buff=0.14 * self.spacing).next_to(
+                    point, side, buff=gap * self.spacing
+                )
+                self._add(i, self.fingerings, stack)
 
     def _dot(self, i, center):
         self._add(
@@ -694,7 +791,7 @@ class RhythmStaff(_Window, _Measured, TrebleStaff):
                 self._add(i, self.flags, flag.close_path())
             return
 
-        def beam(i, a, b):
+        def beam(i, a, b, first):
             d = self._beam_height * side
             self._add(
                 i,
@@ -710,16 +807,169 @@ class RhythmStaff(_Window, _Measured, TrebleStaff):
                 ),
             )
 
-        beam(stems[-1][0], tips[0], tips[-1])
+            self._beam_columns[self.beams[-1]] = (
+                self._indices[first],
+                self._indices[i],
+            )
+
+        beam(stems[-1][0], tips[0], tips[-1], stems[0][0])
         for k, (i, _, _) in enumerate(stems):
             if parts[i].ticks != 3:
                 continue
             shift = gap * 0.78 * side
             if k + 1 < len(stems) and parts[i + 1].ticks == 3:
-                beam(i + 1, tips[k] - shift, tips[k + 1] - shift)
+                beam(i + 1, tips[k] - shift, tips[k + 1] - shift, i)
             elif k == 0 or parts[i - 1].ticks != 3:
                 other = tips[k + 1] if k == 0 else tips[k - 1]
-                beam(i, tips[k] - shift, 0.65 * tips[k] + 0.35 * other - shift)
+                beam(i, tips[k] - shift, 0.65 * tips[k] + 0.35 * other - shift, i)
+
+
+class GrandStaff(_Measured, VGroup):
+    """Two synchronized parts joined by a brace, with one continuous cursor.
+
+    Pass a MusicTimeline.from_voices(right, left) timeline. Common RhythmStaff
+    arguments apply to both parts. Put hand-specific engraving choices in
+    upper_config or lower_config, leaving the beat grid shared.
+    """
+
+    def __init__(
+        self,
+        timeline: MusicTimeline,
+        *,
+        staff_gap=4.5,
+        show_brace=True,
+        brace_config=None,
+        join_barlines=True,
+        join_color=None,
+        join_width=None,
+        voice_colors=None,
+        voice_stems=None,
+        upper_config=None,
+        lower_config=None,
+        **kwargs,
+    ):
+        if {event.voice for event in timeline.events} != {0, 1}:
+            raise ValueError(
+                "Create two parts using MusicTimeline.from_voices(right, left)"
+            )
+        if voice_colors is None:
+            voice_colors = (None, None)
+        if len(voice_colors) != 2:
+            raise ValueError("Choose two voice colors, upper then lower")
+        if voice_stems is not None and len(voice_stems) != 2:
+            raise ValueError("Choose two stem directions, upper then lower")
+        if "voice" in kwargs or "tab" in kwargs:
+            raise ValueError(
+                "Use a separate RhythmStaff for a single voice or aligned guitar tab"
+            )
+        parts = []
+        for v, (clef, options) in enumerate(
+            (("treble", upper_config), ("bass", lower_config))
+        ):
+            options = options or {}
+            shared = {
+                "length",
+                "spacing",
+                "window_beats",
+                "ease_beats",
+                "cursor_anchor",
+                "bar_padding",
+                "show_clef",
+                "show_meter",
+                "show_key",
+                "key_spacing",
+                "clef_scale",
+                "clef_gap",
+                "meter_gap",
+                "show_barlines",
+                "key",
+                "tab",
+                "voice",
+                "edge_fade",
+            }
+            if shared.intersection(options):
+                raise ValueError(
+                    "Set the key, layout and scrolling options on the shared grand staff"
+                )
+            style = {
+                "written_octaves": 0,
+                "clef": clef,
+                **kwargs,
+                "voice_colors": (voice_colors[v],),
+                "voice_stems": (voice_stems[v],) if voice_stems is not None else None,
+                **options,
+            }
+            parts.append(RhythmStaff(timeline, voice=v, **style))
+        # A leading accidental in either part must reserve the same space
+        # on both rows, including when barlines scroll toward the headers.
+        shared_edge = min(part._clip_start for part in parts)
+        for part in parts:
+            if part._clip_start > shared_edge:
+                part._clip_start = shared_edge
+                part._fit_header()
+        self.upper, self.lower = parts
+        self.timeline = timeline
+        self.onsets = self.upper.onsets
+        self.event_onsets = self.upper.event_onsets
+        self.scrolling = self.upper.scrolling
+        self.window_beats = self.upper.window_beats
+        # Distance between the inner staff lines in staff spaces. Anchoring
+        # to lines keeps the frame stable for different ledger lines and rests.
+        gap = _positive(staff_gap, "Staff gap") * self.upper.spacing
+        offset = (gap / 2 + 2 * self.upper.spacing) * UP
+        self.upper.shift(offset)
+        self.lower.shift(-offset)
+        self.lines = VGroup(*self.upper.lines, *self.lower.lines)
+        self.heads = VGroup(*self.upper.heads, *self.lower.heads)
+        self.fingerings = VGroup(*self.upper.fingerings, *self.lower.fingerings)
+        self.voices = VGroup(self.upper.voices[0], self.lower.voices[0])
+        self.joins = VGroup()
+        color = kwargs.get("ink", PAPER) if join_color is None else join_color
+        width = (
+            kwargs.get("stem_width", 2.3)
+            if join_width is None
+            else _positive(join_width, "Join width")
+        )
+        self.brace = VGroup()
+        if show_brace:
+            config = {
+                "buff": 0.38 * self.upper.spacing,
+                "color": color,
+                **(brace_config or {}),
+            }
+            self.brace.add(Brace(self.lines, LEFT, **config))
+        if join_barlines and len(self.upper.barlines):
+            # Build at full height even when the measure starts offscreen.
+            for _ in range(len(self.upper.barlines) + 1):
+                self.joins.add(
+                    Line(gap / 2 * UP, gap / 2 * DOWN, color=color, stroke_width=width)
+                )
+        self.frame = VGroup(self.brace, self.joins)
+        super().__init__(self.frame, self.upper, self.lower)
+        self.seek(0)
+
+    def playhead(self, eighth):
+        """Center the cursor between the two staves after any group transform."""
+        return (self.upper.playhead(eighth) + self.lower.playhead(eighth)) / 2
+
+    def seek(self, beat):
+        """Move both parts and the connecting barlines to a quarter-note beat."""
+        self.upper.seek(beat)
+        self.lower.seek(beat)
+        if len(self.joins):
+            for join, a, b in zip(
+                self.joins,
+                (*self.upper.barlines, self.upper.end_bar),
+                (*self.lower.barlines, self.lower.end_bar),
+                strict=True,
+            ):
+                # Inner ends differ in direction for the final bar.
+                end = a is self.upper.end_bar
+                top = a.get_end() if end else a.get_start()
+                bottom = b.get_start() if end else b.get_end()
+                join.put_start_and_end_on(top, bottom)
+                join.set_stroke(opacity=a.get_stroke_opacity())
+        return self
 
 
 class ScoreRows(VGroup):
@@ -745,6 +995,7 @@ class ScoreRows(VGroup):
             self.directions = tuple(stroke for row in rows for stroke in row.directions)
         else:
             self.heads = VGroup(*(n for row in rows for n in row.heads))
+            self.fingerings = VGroup(*(n for row in rows for n in row.fingerings))
 
     def _row_at(self, eighth):
         i = max(0, bisect_right(self.row_starts, eighth / 2) - 1)
@@ -761,7 +1012,7 @@ class ScoreRows(VGroup):
         )
 
 
-def _wrap(timeline, bars_per_line, line_gap, staff, tab=None, gap=0.3):
+def _wrap(timeline, bars_per_line, line_gap, staff, tab=None, gap=0.3, *, grand=False):
     """Break only where no voice sustains, preserving ties and attack indices."""
     if type(bars_per_line) is not int or bars_per_line < 1:
         raise ValueError("Choose a positive integer for bars_per_line")
@@ -811,7 +1062,7 @@ def _wrap(timeline, bars_per_line, line_gap, staff, tab=None, gap=0.3):
                 rate = bpm
         line = replace(timeline, events=events, bpm=rate, tempo_changes=changes)
         if tab is None:
-            score = line.to_score(**staff)
+            score = line.to_grand_staff(**staff) if grand else line.to_score(**staff)
             marks = score.heads
             group = VGroup(score)
         else:
@@ -849,14 +1100,26 @@ def _wrap(timeline, bars_per_line, line_gap, staff, tab=None, gap=0.3):
 class ScrollScore(_Scroll):
     """Move a RhythmStaff between quarter-note beats, including in reverse."""
 
-    def __init__(self, score: RhythmStaff, **kwargs):
+    def __init__(self, score: RhythmStaff | GrandStaff, **kwargs):
         super().__init__(score, **kwargs)
 
 
 class DrawScore(Succession):
     """Trace the five lines, then introduce the score in reading order."""
 
-    def __init__(self, score: RhythmStaff | ScoreRows, *, lag_ratio=0.13, **kwargs):
+    def __init__(
+        self, score: RhythmStaff | GrandStaff | ScoreRows, *, lag_ratio=0.13, **kwargs
+    ):
+        if isinstance(score, GrandStaff):
+            super().__init__(
+                AnimationGroup(
+                    DrawScore(score.upper, lag_ratio=lag_ratio),
+                    DrawScore(score.lower, lag_ratio=lag_ratio),
+                    FadeIn(score.frame, run_time=0.75),
+                ),
+                **kwargs,
+            )
+            return
         if isinstance(score, ScoreRows):
             super().__init__(
                 *(DrawScore(row, lag_ratio=lag_ratio) for row in score), **kwargs
@@ -877,7 +1140,19 @@ class DrawScore(Succession):
 class EraseScore(Succession):
     """Remove notes and barlines before retracting the staff."""
 
-    def __init__(self, score: RhythmStaff | ScoreRows, *, shift=0.12 * UP, **kwargs):
+    def __init__(
+        self, score: RhythmStaff | GrandStaff | ScoreRows, *, shift=0.12 * UP, **kwargs
+    ):
+        if isinstance(score, GrandStaff):
+            super().__init__(
+                AnimationGroup(
+                    EraseScore(score.upper, shift=shift),
+                    EraseScore(score.lower, shift=shift),
+                    FadeOut(score.frame, run_time=0.55),
+                ),
+                **kwargs,
+            )
+            return
         if isinstance(score, ScoreRows):
             super().__init__(
                 *(EraseScore(row, shift=shift) for row in reversed(score)), **kwargs

@@ -4,11 +4,11 @@ from __future__ import annotations
 
 from bisect import bisect_right
 from collections import defaultdict, deque
-from collections.abc import Iterable, Iterator, Sequence
+from collections.abc import Callable, Iterable, Iterator, Sequence
 from copy import copy
 from dataclasses import dataclass, field, replace
 from itertools import groupby
-from math import isfinite
+from math import ceil, isfinite
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -21,7 +21,9 @@ from .theory import GuitarNote, _midi_class
 from .tuning import PitchCurve, Temperament, _cents
 
 if TYPE_CHECKING:
-    from .staff import RhythmStaff, ScoreRows
+    from .piano import PianoKeyboard
+    from .roll import PianoRoll
+    from .staff import GrandStaff, RhythmStaff, ScoreRows
 
 
 def _positive(value: float, name: str) -> float:
@@ -79,9 +81,13 @@ class MusicEvent:
         if not 0 <= self.delay < self.beats:
             raise ValueError("Attack delay must fit inside the note")
         if self.finger is not None and (
-            type(self.finger) is not int or not 0 <= self.finger <= 4
+            type(self.finger) is not int
+            or not 0 <= self.finger <= 5
+            or (self.finger == 5 and isinstance(self.note, GuitarNote))
         ):
-            raise ValueError("Use 0 for thumb or finger 1 through 4")
+            raise ValueError(
+                "Use fingers 1 through 5 on piano or 0 through 4 on guitar"
+            )
         if self.stroke not in (None, "down", "up"):
             raise ValueError("Choose down, up or None")
         if self.note is None and (self.stroke or self.finger is not None or self.delay):
@@ -197,6 +203,63 @@ class MusicTimeline:
                 replace(e, voice=voice, start=round(e.start, 12)) for e in part.events
             )
         return replace(upper, events=tuple(events))
+
+    def split_hands(
+        self,
+        split_at: str | int = "C4",
+        *,
+        assign: Callable[[MusicEvent], int] | None = None,
+        fill_rests: bool = True,
+        pad_to_bar: bool = False,
+    ) -> MusicTimeline:
+        """Assign sounding events by pitch or by an explicit hand selection rule.
+
+        Notes at the split and above go to voice 0. Voice 1 plays below it.
+        A custom rule receives the event and returns 0 or 1. Gaps are measured
+        separately for each hand. Sounding durations and attacks are unchanged.
+        """
+        from .piano import _pitch
+
+        boundary = _pitch(split_at)
+        if pad_to_bar and not fill_rests:
+            raise ValueError("Enable fill_rests to pad the final bar")
+        end = self.beats
+        if pad_to_bar:
+            end = ceil(end / self.bar_beats - 1e-10) * self.bar_beats
+        parts = [[], []]
+        for event in self.events:
+            if event.midi is None:
+                continue
+            voice = int(event.midi < boundary) if assign is None else assign(event)
+            if type(voice) is not int or voice not in (0, 1):
+                raise ValueError("Hand assignment must return voice 0 or 1")
+            parts[voice].append(replace(event, voice=voice))
+        events = []
+        for voice, line in enumerate(parts):
+            cursor = 0
+            for event in line:
+                if fill_rests and event.start > cursor + 1e-9:
+                    events.append(
+                        MusicEvent(None, cursor, event.start - cursor, voice=voice)
+                    )
+                events.append(event)
+                cursor = max(cursor, event.end)
+            if fill_rests and end > cursor + 1e-9:
+                events.append(MusicEvent(None, cursor, end - cursor, voice=voice))
+        if not events:
+            raise ValueError("The timeline contains no notes to assign")
+        return replace(self, events=tuple(events))
+
+    def solo(self, voice: int) -> MusicTimeline:
+        """Mute other parts without changing timing, notation or the beat grid."""
+        if type(voice) is not int or not any(e.voice == voice for e in self.events):
+            raise ValueError("Choose a voice present in this timeline")
+        return replace(
+            self,
+            events=tuple(
+                e if e.voice == voice else replace(e, velocity=0) for e in self.events
+            ),
+        )
 
     def retune(self, temperament: Temperament) -> MusicTimeline:
         """Return a new performance, preserving timing, locations and bends."""
@@ -344,15 +407,31 @@ class MusicTimeline:
             raise ValueError("Too many guitar positions")
         return replace(self, events=tuple(events))
 
+    def to_piano_roll(self, keyboard: PianoKeyboard, **kwargs: Any) -> PianoRoll:
+        """Show the upcoming notes above an existing keyboard."""
+        from .roll import PianoRoll
+
+        return PianoRoll(self, keyboard, **kwargs)
+
     def to_score(
         self, *, bars_per_line=None, line_gap=0.65, **kwargs: Any
     ) -> RhythmStaff | ScoreRows:
-        """Engrave a treble staff. Use bars_per_line to wrap at bar lines."""
+        """Engrave treble or bass notation. Use bars_per_line to wrap at bar lines."""
         from .staff import RhythmStaff, _wrap
 
         if bars_per_line is not None:
             return _wrap(self, bars_per_line, line_gap, kwargs)
         return RhythmStaff(self, **kwargs)
+
+    def to_grand_staff(
+        self, *, bars_per_line=None, line_gap=0.65, **kwargs: Any
+    ) -> GrandStaff | ScoreRows:
+        """Write voices 0 and 1 on aligned upper and lower staves."""
+        from .staff import GrandStaff, _wrap
+
+        if bars_per_line is not None:
+            return _wrap(self, bars_per_line, line_gap, kwargs, grand=True)
+        return GrandStaff(self, **kwargs)
 
     def to_score_tab(
         self,
@@ -505,6 +584,35 @@ class MusicTimeline:
             transpose=transpose,
             spread=spread,
         )
+
+    @classmethod
+    def from_piano_musicxml(
+        cls,
+        path: str | Path,
+        *,
+        part: int | str = 0,
+        staves: tuple[int, int] = (1, 2),
+        voices: tuple[int | str | None, int | str | None] = (None, None),
+        bpm: float | None = None,
+        transpose: int | None = None,
+    ) -> MusicTimeline:
+        """Combine two staves from a partwise score, selecting one voice per staff."""
+        from .scores import read_musicxml
+
+        if (
+            len(staves) != 2
+            or len(voices) != 2
+            or any(type(s) is not int or s < 1 for s in staves)
+            or staves[0] == staves[1]
+        ):
+            raise ValueError("Choose two distinct staves and one voice per staff")
+        lines = [
+            read_musicxml(
+                path, part=part, staff=staff, voice=voice, bpm=bpm, transpose=transpose
+            )
+            for staff, voice in zip(staves, voices, strict=True)
+        ]
+        return cls.from_voices(*lines)
 
     @classmethod
     def from_guitar_pro(

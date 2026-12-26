@@ -169,6 +169,7 @@ class PianoKeyboard(VGroup):
         self.labels.submobjects = labels
 
     def _place(self, left, right):
+        self._visible_range = (left, right)
         frame = self._frame
         tr, tl, bl, _ = frame.get_vertices()
         axis = tr - tl

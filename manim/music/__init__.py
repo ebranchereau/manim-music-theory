@@ -31,7 +31,7 @@ from .hands import FingeringHand, PickingHand
 from .harmony import Chord, Interval, Key, Scale
 from .link import MusicLink
 from .listening import BeatEnvelope, PhaseDial, PitchMeter
-from .notation import Tablature, TrebleStaff
+from .notation import BassStaff, Tablature, TrebleStaff
 from .performance import Metronome, MusicScene
 from .piano import PianoKeyboard, ZoomKeyboard
 from .practice import PracticeLoop, PracticePass, PracticeRound, TabQuestion
@@ -46,7 +46,15 @@ from .progression import ChordProgression, VoiceLeading
 from .quiz import AnswerChoices, EarQuestion
 from .review import NoteResult, PracticeTake, TakePlot
 from .rhythm import RhythmTab, ScrollTab
-from .staff import DrawScore, EraseScore, RhythmStaff, ScoreRows, ScrollScore
+from .roll import PianoRoll, ScrollPianoRoll
+from .staff import (
+    DrawScore,
+    EraseScore,
+    GrandStaff,
+    RhythmStaff,
+    ScoreRows,
+    ScrollScore,
+)
 from .tab import TabSystem
 from .tab_animations import DrawTab, EraseTab, MoveTabCursor
 from .techniques import Bend, HammerOn, PullOff, Slide, Vibrato
@@ -65,6 +73,8 @@ __all__ = [
     "MusicComparison",
     "PianoKeyboard",
     "ZoomKeyboard",
+    "PianoRoll",
+    "ScrollPianoRoll",
     "ChordProgression",
     "VoiceLeading",
     "TransformScale",
@@ -150,6 +160,8 @@ __all__ = [
     "EraseTab",
     "MoveTabCursor",
     "TrebleStaff",
+    "BassStaff",
+    "GrandStaff",
     "RhythmStaff",
     "DrawScore",
     "EraseScore",

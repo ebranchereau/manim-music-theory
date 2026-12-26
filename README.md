@@ -173,6 +173,17 @@ uv run --locked python -m manim -qh example_scenes/phase_eight.py ReadThePhrase
 uv run --locked python -m manim -qh example_scenes/phase_eight.py ReadTwoVoices
 ```
 
+## Play two piano parts
+
+[HandsTogether](example_scenes/phase_nine.py) plays each hand separately and then both together. Use `music = MusicTimeline.from_voices(right, left)`, `score = music.to_grand_staff()` and `self.perform(music, score=score, instrument="piano")`. For a single bass part use `left.to_score(clef="bass")`. The [Phase 9 guide](PHASE_NINE.md) covers hand colors, solo playback, layout and scrolling.
+
+[MirrorMotion](example_scenes/phase_nine.py) starts both thumbs on C, then moves the hands apart and back together at two speeds. The [piano roll](PHASE_NINE.md#add-a-piano-roll) follows the keyboard through zooms. Show finger numbers on the score, falling notes or both. Use `MusicTimeline.from_piano_musicxml(path)` to read two staves or `music.split_hands("C4")` to divide one part by pitch.
+
+```sh
+uv run --locked python -m manim -qh example_scenes/phase_nine.py HandsTogether
+uv run --locked python -m manim -qh example_scenes/phase_nine.py MirrorMotion
+```
+
 ## Produce a captioned lesson
 
 The [octave scene](example_scenes/phase_six.py) adapts one lesson to landscape and portrait. [Phase 6](PHASE_SIX.md) explains how to time visuals to recordings, beats or SRT captions, reuse the layout and export a transparent overlay.
